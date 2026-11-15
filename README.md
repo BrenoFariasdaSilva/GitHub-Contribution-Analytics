@@ -28,7 +28,6 @@ Use the dashboard to examine unique commits, contributors, activity calendars an
 ![GitHub Contributors](https://img.shields.io/github/contributors/BrenoFariasdaSilva/GitHub-Contribution-Analytics)
 ![wakatime](https://wakatime.com/badge/github/BrenoFariasdaSilva/GitHub-Contribution-Analytics.svg)
 [![GitHub Created At](https://img.shields.io/github/created-at/BrenoFariasdaSilva/GitHub-Contribution-Analytics)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics)
-[![GitHub Repository Size](https://img.shields.io/github/repo-size/BrenoFariasdaSilva/GitHub-Contribution-Analytics)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics)
 [![Open Issues](https://img.shields.io/github/issues/BrenoFariasdaSilva/GitHub-Contribution-Analytics)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/issues)
 [![Closed Issues](https://img.shields.io/github/issues-closed/BrenoFariasdaSilva/GitHub-Contribution-Analytics)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/issues?q=is%3Aissue+is%3Aclosed)
 [![Open Pull Requests](https://img.shields.io/github/issues-pr/BrenoFariasdaSilva/GitHub-Contribution-Analytics)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/pulls)
