@@ -32,15 +32,43 @@ def tab_config(tmp_path: Path) -> Path:
     return path
 
 
-def test_tab_configuration_preserves_order_and_cli_names(tab_config: Path) -> None:
+def test_tab_configuration_preserves_repository_order_and_cli_names(tab_config: Path) -> None:
     """Tab definitions flatten into the existing CLI repository registry."""
     config = load_config(tab_config)
     tabs = repository_tabs(config)
-    assert tabs == {"Group A": ["front", "back"], "Group-A": ["other"]}
+    assert list(tabs.items()) == [("Group A", ["front", "back"]), ("Group-A", ["other"])]
     assert list(config["repositories"]) == ["front", "back", "other"]
     assert resolve_tab(tabs, "Group-A") == "Group-A"
     assert resolve_tab(tabs, "missing") == "Group A"
     assert repository_tabs({"repositories": {"repo": {}}}) == {"All repositories": ["repo"]}
+
+
+def test_tabs_sort_case_insensitively_without_changing_names_or_members(tmp_path: Path) -> None:
+    """Display order ignores case; original names, memberships and explicit selection survive."""
+    path = tmp_path / "settings.yaml"
+    groups = {
+        "UTFome": {"repositories": {"backend": {"path": "/back"}, "frontend": {"path": "/front"}}},
+        "CooperaAgro": {"repositories": {"coop": {"path": "/coop"}}},
+        "clean-software-consulting": {"repositories": {"fundamental": {"path": "/fundamental"}}},
+        "alpha": {"repositories": {"a": {"path": "/a"}}},
+        "ALPHA": {"repositories": {"b": {"path": "/b"}}},
+    }
+    path.write_text(yaml.safe_dump({"tabs": groups}, sort_keys=False), encoding="utf-8")
+    config = load_config(path)
+    tabs = repository_tabs(config)
+    assert list(tabs.items()) == [
+        ("alpha", ["a"]),
+        ("ALPHA", ["b"]),
+        ("clean-software-consulting", ["fundamental"]),
+        ("CooperaAgro", ["coop"]),
+        ("UTFome", ["backend", "frontend"]),
+    ]
+    assert list(config["tabs"]) == list(groups)
+    assert list(config["repositories"]) == ["backend", "frontend", "coop", "fundamental", "a", "b"]
+    assert resolve_tab(tabs, None) == "alpha"
+    assert resolve_tab(tabs, "unknown") == "alpha"
+    assert resolve_tab(tabs, "UTFome") == "UTFome"
+    assert resolve_tab(tabs, "ALPHA") == "ALPHA"
 
 
 @pytest.mark.parametrize("invalid", [

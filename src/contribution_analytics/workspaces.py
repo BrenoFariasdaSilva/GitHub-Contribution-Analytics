@@ -15,14 +15,17 @@ FILTER_PARAMS = ("repo", "repos", "contributor", "humans", "start", "end")
 
 
 def repository_tabs(config: dict[str, Any]) -> dict[str, list[str]]:
-    """Return tab names in YAML order, with a single implicit tab for legacy settings."""
+    """Return case-insensitively sorted tabs, or a single implicit tab for legacy settings."""
     if "tabs" in config:
-        return {name: list(group["repositories"]) for name, group in config["tabs"].items()}
+        return {
+            name: list(config["tabs"][name]["repositories"])
+            for name in sorted(config["tabs"], key=str.casefold)
+        }
     return {"All repositories": list(config["repositories"])}
 
 
 def resolve_tab(tabs: dict[str, list[str]], requested: str | None) -> str:
-    """Select a valid requested tab or the first configured tab."""
+    """Select a valid requested tab or the first tab in display order."""
     return requested if requested in tabs else next(iter(tabs))
 
 

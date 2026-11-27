@@ -75,7 +75,7 @@ tabs:
         url: git@github.com:OWNER/private-project.git
 ```
 
-Each named tab contains its own `repositories` mapping. Tabs appear above the dashboard in YAML order. Repository names must be unique across tabs; existing top-level `repositories` settings remain supported as a single dashboard without a tab selector. Do not mix both formats. Global settings such as `timezone` and `aliases` apply to every tab.
+Each named tab contains its own `repositories` mapping. Tabs appear above the dashboard in case-insensitive alphabetical order. Tabs with equal case-folded names retain their YAML order. Repository names must be unique across tabs; existing top-level `repositories` settings remain supported as a single dashboard without a tab selector. Do not mix both formats. Global settings such as `timezone` and `aliases` apply to every tab.
 
 HTTPS URLs may omit `.git`; `ssh://` and `file://` URLs are also accepted. The optional `github` field remains metadata and is never used as a clone source. Names, aliases, exclusions, timezone, bot patterns, `github_enabled`, and `ownership_enabled` retain their existing behavior. This local settings file is ignored by Git. Display-name precedence is runtime `--display-name`, nonempty `CONTRIBUTION_ANALYTICS_DISPLAY_NAME`, nonempty YAML `display_name`, Git origin, then the application directory. All calendar metrics use the validated `timezone` setting.
 

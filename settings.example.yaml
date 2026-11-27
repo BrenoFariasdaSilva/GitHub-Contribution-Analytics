@@ -2,6 +2,7 @@
 # CONTRIBUTION_ANALYTICS_CONFIG selects an alternate settings file.
 # CONTRIBUTION_ANALYTICS_DISPLAY_NAME overrides the display name.
 # Tab and repository names are arbitrary; repository names must be globally unique.
+# Tabs are displayed in case-insensitive alphabetical order.
 # For a single legacy dashboard, use a top-level repositories mapping instead of tabs.
 tabs:
   Example Project:
