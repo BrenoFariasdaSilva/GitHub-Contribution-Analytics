@@ -55,7 +55,9 @@ def test_paginated_rest_and_no_partial_results(monkeypatch):
     monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=0, stdout='[] [', stderr=""))
     with pytest.raises(ValueError):
         github.api_pages("endpoint")
-    monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=1, stdout='[]', stderr="HTTP 403 secret"))
+    monkeypatch.setattr(
+        github, "gh_run", lambda *a: SimpleNamespace(returncode=1, stdout="[]", stderr="HTTP 403 secret")
+    )
     with pytest.raises(RuntimeError, match="access denied") as err:
         github.api_pages("endpoint")
     assert "secret" not in str(err.value)
@@ -148,3 +150,33 @@ def test_event_filters_do_not_confuse_opening_and_closure_dates():
     assert github.filter_events(frame, "issues", "UTC", date(2025, 1, 4), date(2025, 1, 4), authors=["bob"]).empty
     assert github.snapshot_summary(frame, coverage, "issues")["closed"] == 2
     assert github.snapshot_summary(frame.iloc[:0], [{"state": "unavailable"}], "issues")["closed"] is None
+
+
+def test_real_subprocess_collection_with_fake_gh(tmp_path, monkeypatch):
+    """Exercise the actual subprocess path, authenticated collection, and multi-page JSON decoding."""
+    import os
+    import sys
+
+    if os.name == "nt":
+        pytest.skip("POSIX executable fixture; Windows command selection tested separately")
+    executable = tmp_path / "gh"
+    script = '''import json, os, sys
+assert os.environ["GH_PROMPT_DISABLED"] == "1"
+assert "GH_DEBUG" not in os.environ
+args = sys.argv[1:]
+if args[:2] == ["auth", "status"]:
+    sys.exit(0)
+assert args[:6] == ["api", "--hostname", "github.com", "--method", "GET", "--paginate"]
+assert args[6].endswith("?state=all&per_page=100")
+for n in [1, 2]:
+    print(json.dumps([{"number": n, "state": "open", "created_at": "2025-01-01T00:00:00Z",
+                       "closed_at": None, "merged_at": None, "user": {"login": "alice"}}]))
+'''
+    executable.write_text(f"#!{sys.executable}\n{script}", encoding="utf-8")
+    executable.chmod(0o755)
+    monkeypatch.setattr(github, "gh_executable", lambda _: str(executable))
+    monkeypatch.setenv("GH_DEBUG", "api")
+    status = github.github_status()
+    assert status["state"] == "available"
+    snapshot = github.collect_github({"github": "Org/Repo"}, tmp_path, {}, status)
+    assert len(snapshot["issues"]["records"]) == len(snapshot["pulls"]["records"]) == 2

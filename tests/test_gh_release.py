@@ -59,3 +59,34 @@ def test_fallback_and_managed_path(tmp_path: Path, monkeypatch):
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b"test")
     assert gh_executable(tmp_path) == str(binary)
+
+
+def test_release_install_is_atomic_and_checks_version(tmp_path, monkeypatch):
+    """Mock official release responses and verify a failed candidate never replaces the existing binary."""
+    import json
+    from types import SimpleNamespace
+
+    asset = "gh_2.100.0_macOS_arm64.zip"
+    payload = b"new executable"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as package:
+        package.writestr("release/bin/gh", payload)
+    archive = buffer.getvalue()
+    manifest = f"{hashlib.sha256(archive).hexdigest()}  {asset}\n".encode()
+    replies = {
+        "latest": json.dumps({"tag_name": "v2.100.0"}).encode(),
+        "gh_2.100.0_checksums.txt": manifest,
+        asset: archive,
+    }
+    monkeypatch.setattr(gh_release.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(gh_release.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(gh_release, "fetch_bytes", lambda url, _limit: replies[url.rsplit("/", 1)[-1]])
+    destination = tmp_path / "gh"
+    destination.write_bytes(b"old executable")
+    monkeypatch.setattr(gh_release.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=1))
+    with pytest.raises(RuntimeError, match="version check"):
+        gh_release.install_release(destination)
+    assert destination.read_bytes() == b"old executable"
+    monkeypatch.setattr(gh_release.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0))
+    gh_release.install_release(destination)
+    assert destination.read_bytes() == payload

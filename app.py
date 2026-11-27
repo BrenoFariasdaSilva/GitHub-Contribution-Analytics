@@ -523,7 +523,9 @@ if not selected_repos:
     st.stop()
 
 
-if filtered.empty and page not in {"Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports"}:
+if filtered.empty and page not in {
+    "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports"
+}:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
 

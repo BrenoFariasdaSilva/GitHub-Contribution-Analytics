@@ -256,8 +256,10 @@ def ensure_configured_gh() -> None:
 def main() -> None:
     """Dispatch Git setup, configuration copying, or cache cleanup."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["check-git", "install-git", "ensure-git", "check-gh", "install-gh", "ensure-gh",
-                                          "ensure-configured-gh", "gh-login", "config", "clean", "run"])
+    parser.add_argument(
+        "action", choices=["check-git", "install-git", "ensure-git", "check-gh", "install-gh", "ensure-gh",
+                           "ensure-configured-gh", "gh-login", "config", "clean", "run"],
+    )
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.action == "check-git":
