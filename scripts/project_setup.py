@@ -7,6 +7,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,12 +70,15 @@ def installation_command(system: str | None = None) -> list[str]:
 
 
 def refresh_windows_path() -> None:
-    """Discover common Git install locations after Windows installers update PATH externally."""
+    """Discover common Git and GitHub CLI install locations after Windows installers update PATH externally."""
     candidates = [
         Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git" / "cmd",
         Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "Git" / "cmd",
         Path(os.environ.get("ChocolateyInstall", "C:/ProgramData/chocolatey")) / "bin",
         Path.home() / "scoop" / "shims",
+        Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "GitHub CLI",
+        Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Microsoft" / "WinGet" / "Links",
+        Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "GitHub CLI",
     ]
     os.environ["PATH"] = os.pathsep.join(
         [str(path) for path in candidates if path.is_dir()] + [os.environ.get("PATH", "")]
@@ -120,16 +124,115 @@ def ensure_git(*, install: bool = True) -> None:
     print("Git is available")
 
 
+
+def gh_available() -> bool:
+    """Verify that the GitHub CLI executable runs."""
+    if platform.system() == "Windows":
+        refresh_windows_path()
+    executable = shutil.which("gh")
+    try:
+        return bool(executable and subprocess.run(
+            [executable, "--version"], capture_output=True, check=False, timeout=15
+        ).returncode == 0)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def gh_installation_command(system: str | None = None) -> list[str]:
+    """Select a supported package manager for the official GitHub CLI package."""
+    system = system or platform.system()
+    managers = {
+        "Linux": {
+            "apt-get": ["apt-get", "install", "-y", "gh"],
+            "dnf": ["dnf", "install", "-y", "gh"],
+            "yum": ["yum", "install", "-y", "gh"],
+            "pacman": ["pacman", "-S", "--noconfirm", "github-cli"],
+            "zypper": ["zypper", "--non-interactive", "install", "gh"],
+            "apk": ["apk", "add", "github-cli"],
+        },
+        "Darwin": {"brew": ["brew", "install", "gh"], "port": ["port", "install", "gh"]},
+        "Windows": {
+            "winget": ["winget", "install", "--id", "GitHub.cli", "-e", "--source", "winget",
+                       "--accept-package-agreements", "--accept-source-agreements"],
+            "choco": ["choco", "install", "gh", "-y"],
+            "scoop": ["scoop", "install", "gh"],
+        },
+        "FreeBSD": {"pkg": ["pkg", "install", "-y", "gh"]},
+    }
+    command = next((cmd for name, cmd in managers.get(system, {}).items() if shutil.which(name)), None)
+    if command is None:
+        raise RuntimeError(f"No supported GitHub CLI installer on {system}; see https://cli.github.com/")
+    if (system in {"Linux", "FreeBSD"} or command[0] == "port") and getattr(os, "geteuid", lambda: 0)() != 0:
+        if not shutil.which("sudo"):
+            raise RuntimeError("GitHub CLI installation requires administrator rights; see https://cli.github.com/")
+        return ["sudo", *command]
+    return command
+
+
+def ensure_gh(*, install: bool = True) -> None:
+    """Install GitHub CLI only with approval; verify the executable afterward."""
+    if gh_available():
+        print("GitHub CLI (gh) is available")
+        return
+    if not install or os.environ.get("AUTO_INSTALL_GH", "1") == "0":
+        raise RuntimeError("GitHub CLI missing; see https://cli.github.com/ or enable AUTO_INSTALL_GH=1")
+    command = gh_installation_command()
+    print(f"GitHub CLI is missing. Proposed installation: {' '.join(command)}")
+    if os.environ.get("GH_INSTALL_APPROVED") != "1":
+        try:
+            answer = input("Run this installation command? [y/N] ").strip().lower()
+        except EOFError as error:
+            raise RuntimeError("GitHub CLI installation needs approval (GH_INSTALL_APPROVED=1)") from error
+        if answer not in {"y", "yes"}:
+            raise RuntimeError("GitHub CLI installation declined")
+    if command[0] == "choco" and platform.system() == "Windows" and not windows_admin():
+        raise RuntimeError("Chocolatey needs an administrator terminal; use winget or Scoop instead")
+    try:
+        result = subprocess.run(command, check=False)
+    except OSError as error:
+        raise RuntimeError("Could not start GitHub CLI installer; see https://cli.github.com/") from error
+    if result.returncode:
+        raise RuntimeError(f"GitHub CLI installation failed (exit {result.returncode}); see https://cli.github.com/")
+    if not gh_available():
+        raise RuntimeError("GitHub CLI is not yet usable; restart the terminal or check PATH")
+    print("GitHub CLI (gh) is available")
+
+
+def ensure_configured_gh() -> None:
+    """Keep Git-only analysis usable if optional GitHub setup is disabled or fails."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from contribution_analytics.config import config_path, load_config
+
+    config = load_config(config_path(None, ROOT))
+    if not config.get("github_enabled", True):
+        print("GitHub collection disabled in settings.yaml")
+        return
+    try:
+        ensure_gh()
+    except RuntimeError as error:
+        print(f"Warning: {error}. Continuing with local Git analytics.")
+
+
 def main() -> None:
     """Dispatch Git setup, configuration copying, or cache cleanup."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["check-git", "install-git", "ensure-git", "config", "clean", "run"])
+    parser.add_argument("action", choices=["check-git", "install-git", "ensure-git", "check-gh", "install-gh", "ensure-gh",
+                                          "ensure-configured-gh", "gh-login", "config", "clean", "run"])
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.action == "check-git":
         ensure_git(install=False)
     elif args.action in {"install-git", "ensure-git"}:
         ensure_git()
+    elif args.action == "check-gh":
+        ensure_gh(install=False)
+    elif args.action in {"install-gh", "ensure-gh"}:
+        ensure_gh()
+    elif args.action == "ensure-configured-gh":
+        ensure_configured_gh()
+    elif args.action == "gh-login":
+        ensure_gh()
+        raise SystemExit(subprocess.run(["gh", "auth", "login", "--hostname", "github.com"], check=False).returncode)
     elif args.action == "config":
         destination = ROOT / "settings.yaml"
         if not destination.exists() and not os.environ.get("CONTRIBUTION_ANALYTICS_CONFIG"):

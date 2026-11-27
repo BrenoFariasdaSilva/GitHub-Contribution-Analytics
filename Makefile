@@ -8,13 +8,22 @@ PYTHON ?= python3
 VENV_PYTHON := .venv/bin/python
 endif
 
-.PHONY: check-git install-git ensure-git venv install analyze export test lint run diagnostics clean
+.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login venv install analyze export test lint run diagnostics clean
 
 check-git:
 	$(PYTHON) scripts/project_setup.py check-git
 
 install-git ensure-git:
 	$(PYTHON) scripts/project_setup.py ensure-git
+
+check-gh:
+	$(PYTHON) scripts/project_setup.py check-gh
+
+install-gh ensure-gh:
+	$(PYTHON) scripts/project_setup.py ensure-gh
+
+gh-login:
+	$(PYTHON) scripts/project_setup.py gh-login
 
 venv:
 	$(PYTHON) -m venv .venv
@@ -25,6 +34,7 @@ settings.yaml: settings.example.yaml
 install: ensure-git venv settings.yaml
 	$(VENV_PYTHON) -m pip install --no-user --upgrade pip
 	$(VENV_PYTHON) -m pip install --no-user -r requirements.txt
+	$(VENV_PYTHON) scripts/project_setup.py ensure-configured-gh
 
 analyze: install
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py analyze --repo all
