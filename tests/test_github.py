@@ -1,0 +1,135 @@
+"""GitHub CLI collection and event analytics tests (no network or credentials)."""
+
+import argparse
+import json
+import subprocess
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+import main
+from contribution_analytics import github
+from contribution_analytics.git import load_data
+
+AUTH = {"state": "available", "reason": "authenticated"}
+
+
+def row(number=1, *, state="open", closed=None, merged=None, login="Alice", bot=False):
+    """Build the subset of a REST issue or PR payload consumed by analytics."""
+    return {"number": number, "state": state, "created_at": "2025-01-02T02:00:00Z", "closed_at": closed,
+            "merged_at": merged, "user": {"login": login, "type": "Bot" if bot else "User"}}
+
+
+@pytest.mark.parametrize(("url", "expected"), [
+    ("https://github.com/Org/Repo.git", "Org/Repo"), ("git@github.com:Org/Repo.git", "Org/Repo"),
+    ("ssh://git@github.com/Org/Repo", "Org/Repo"), ("https://github.com.evil.test/Org/Repo", None),
+    ("https://gitlab.com/Org/Repo", None), ("https://github.com/Org/Repo/issues", None),
+    ("https://github.com/Org/..", None), ("file:///tmp/Repo", None),
+])
+def test_remote_identity(url, expected):
+    """Recognize only GitHub.com repository URLs."""
+    assert github.github_from_url(url) == expected
+
+
+def test_repository_resolution(monkeypatch, tmp_path):
+    """Use explicit identity first; do not guess invalid identities or non-GitHub URLs."""
+    monkeypatch.setattr(github, "run_git", lambda *a: "git@github.com:Owner/local.git\n")
+    assert github.resolve_github({}, tmp_path) == "Owner/local"
+    assert github.resolve_github({"url": "https://github.com/Owner/remote.git"}, tmp_path) == "Owner/remote"
+    assert github.resolve_github({"github": "Other/explicit"}, tmp_path) == "Other/explicit"
+    assert github.resolve_github({"github": "bad?value"}, tmp_path) is None
+
+
+def test_paginated_rest_and_no_partial_results(monkeypatch):
+    """Read consecutive API pages, and reject truncated and failed later pages."""
+    seen = []
+    def run(*args):
+        """Capture exact read-only CLI arguments and return two pages."""
+        seen.append(args)
+        return SimpleNamespace(returncode=0, stdout='[{"number":1}]\n[{"number":2}]', stderr="")
+    monkeypatch.setattr(github, "gh_run", run)
+    assert github.api_pages("repos/Org/Repo/issues?state=all&per_page=100") == [{"number": 1}, {"number": 2}]
+    assert seen[0][:6] == ("api", "--hostname", "github.com", "--method", "GET", "--paginate")
+    monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=0, stdout='[] [', stderr=""))
+    with pytest.raises(ValueError):
+        github.api_pages("endpoint")
+    monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=1, stdout='[]', stderr="HTTP 403 secret"))
+    with pytest.raises(RuntimeError, match="access denied") as err:
+        github.api_pages("endpoint")
+    assert "secret" not in str(err.value)
+
+
+def test_normalization_and_events():
+    """PRs do not count as issues; merges and non-merge closures are distinct local-date events."""
+    issue = row(1, state="closed", closed="2025-01-04T01:00:00Z")
+    pr = {**row(2), "pull_request": {}}
+    assert len(github.normalize_records([issue, pr, issue], "issues", [])) == 1
+    pulls = [row(1, state="closed", closed="2025-01-03T01:00:00Z", merged="2025-01-03T01:00:00Z"),
+             row(2, state="closed", closed="2025-01-04T01:00:00Z", login="ci[bot]"), row(3)]
+    snapshot = {"name": "a", "github": {"pulls": {"state": "available", "reason": "ok",
+                "records": github.normalize_records(pulls, "pulls", [])}}}
+    frame, coverage = github.snapshot_data([snapshot], ["a", "missing"], "pulls")
+    assert [c["state"] for c in coverage] == ["available", "unavailable"]
+    assert frame.state.tolist() == ["merged", "closed", "open"] and frame.is_bot.tolist() == [False, True, False]
+    events = github.github_events(frame, "pulls", "America/Sao_Paulo")
+    assert events.event.value_counts().to_dict() == {"Opened": 3, "Closed": 1, "Merged": 1}
+    assert events[events.event == "Opened"].date.tolist() == [date(2025, 1, 1)] * 3
+    assert events[events.event == "Merged"].date.tolist() == [date(2025, 1, 2)]
+
+
+def test_collection_independent_failure_and_disabled(monkeypatch, tmp_path):
+    """A failure in issues does not erase successful PRs, and disabled mode makes no requests."""
+    def pages(endpoint):
+        """Simulate a disabled issue tracker and an accessible PR list."""
+        if "/issues?" in endpoint:
+            raise RuntimeError("GitHub endpoint disabled")
+        return []
+    monkeypatch.setattr(github, "api_pages", pages)
+    result = github.collect_github({"github": "Org/Repo"}, tmp_path, {}, AUTH)
+    assert result["issues"]["state"] == "unavailable" and result["pulls"]["state"] == "available"
+    assert result["pulls"]["records"] == []
+    monkeypatch.setattr(github, "api_pages", lambda *a: pytest.fail("unexpected API call"))
+    result = github.collect_github({}, tmp_path, {}, github.github_status(False))
+    assert result["issues"]["state"] == result["pulls"]["state"] == "disabled"
+    frame, coverage = github.snapshot_data([], ["a"], "issues", False)
+    assert frame.empty and coverage[0]["state"] == "disabled"
+
+
+def test_auth_status_handles_missing_and_old_cli(monkeypatch):
+    """Missing CLI and invalid auth are distinguishable from working older CLI versions."""
+    monkeypatch.setattr(github.shutil, "which", lambda _: None)
+    assert github.github_status()["state"] == "unavailable"
+    monkeypatch.setattr(github.shutil, "which", lambda _: "gh")
+    results = iter([SimpleNamespace(returncode=1, stderr="unknown flag: --active"),
+                    SimpleNamespace(returncode=0, stderr="secret")])
+    monkeypatch.setattr(github, "gh_run", lambda *a: next(results))
+    assert github.github_status()["state"] == "available"
+
+
+def test_cli_partial_analysis_retains_other_repositories(tmp_path, monkeypatch):
+    """Integration: actual local Git history plus mocked API snapshots survive partial reanalysis."""
+    settings = tmp_path / "settings.yaml"
+    repos = {}
+    for name in ("one", "two"):
+        repo = tmp_path / name
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=Tester", "-c", "user.email=test@example.invalid",
+                        "commit", "--allow-empty", "-qm", "initial"], check=True)
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", f"https://github.com/Org/{name}.git"],
+                       check=True)
+        repos[name] = {"repositories": {name: {"path": str(repo)}}}
+    settings.write_text(yaml.safe_dump({"tabs": repos}), encoding="utf-8")
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    monkeypatch.setattr(main, "github_status", lambda *_: AUTH)
+    monkeypatch.setattr(github, "api_pages", lambda *_: [row()])
+    args = argparse.Namespace(config=str(settings), repo="all", display_name="Analytics")
+    main.analyze(args)
+    args.repo = "one"
+    monkeypatch.setattr(github, "api_pages", lambda *_: [])
+    main.analyze(args)
+    *_, metadata = load_data(tmp_path / "data" / "processed")
+    assert len(github.snapshot_data(metadata, ["two"], "issues")[0]) == 1
+    assert github.snapshot_data(metadata, ["one"], "issues")[0].empty
+    assert len(github.snapshot_data(metadata, ["two"], "pulls")[0]) == 1

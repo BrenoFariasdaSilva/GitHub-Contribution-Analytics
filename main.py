@@ -14,7 +14,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from contribution_analytics.branding import resolve_branding
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
-from contribution_analytics.metrics import export_all, github_status
+from contribution_analytics.github import collect_github, github_status
+from contribution_analytics.metrics import export_all
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
 from contribution_analytics.workspaces import repository_tabs, scope_data, tab_export_dir
 
@@ -39,6 +40,8 @@ def analyze(args: argparse.Namespace) -> None:
     if not git_available():
         raise RuntimeError("Git executable missing; install Git or run make ensure-git")
     commits, files, loc, metadata = [], [], [], []
+    status = github_status(config["github_enabled"])
+    print(f"GitHub: {status['reason']}")
     for name in selected:
         item = repositories[name]
         cache_status = None
@@ -53,7 +56,12 @@ def analyze(args: argparse.Namespace) -> None:
         commits.append(repo_commits)
         files.append(repo_files)
         loc.append(current_loc(name, repository, config))
+        meta["github"] = collect_github(item, repository, config, status)
         metadata.append(meta)
+        for kind in ("issues", "pulls"):
+            result = meta["github"][kind]
+            detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
+            print(f"{name}: GitHub {kind}: {detail}")
         print(f"{name}: {len(repo_commits)} unique commits, {len(repo_files)} changed-file records")
     if args.repo != "all":
         try:
@@ -78,7 +86,6 @@ def analyze(args: argparse.Namespace) -> None:
         pd.concat(loc, ignore_index=True),
         metadata,
     )
-    print(f"GitHub: {github_status()['state']}")
 
 
 def export(args: argparse.Namespace) -> None:
@@ -116,7 +123,7 @@ def diagnostics(args: argparse.Namespace) -> None:
             print(
                 f"{name}: {'valid local repository' if (repository / '.git').exists() else 'missing local repository'}"
             )
-    print(f"GitHub: {github_status()['reason']}")
+    print(f"GitHub: {github_status(config['github_enabled'])['reason']}")
 
 
 def tests(_: argparse.Namespace) -> None:

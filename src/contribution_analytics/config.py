@@ -110,4 +110,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     except ZoneInfoNotFoundError as error:
         raise ValueError(f"Invalid timezone: {config['timezone']}") from error
     config.setdefault("display_name", "")
+    config.setdefault("github_enabled", True)
+    if not isinstance(config["github_enabled"], bool):
+        raise ValueError("github_enabled must be a YAML boolean")
     return config

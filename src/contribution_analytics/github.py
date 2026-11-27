@@ -1,0 +1,212 @@
+"""Read-only GitHub.com issue and pull request snapshots through GitHub CLI."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+import pandas as pd
+
+from contribution_analytics.git import run_git
+
+REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+\Z")
+KINDS = ("issues", "pulls")
+COLUMNS = ["repo", "number", "author", "is_bot", "state", "created_at", "closed_at", "merged_at"]
+
+
+def valid_repository(value: Any) -> bool:
+    """Accept only an unambiguous GitHub.com owner/repository identifier."""
+    return isinstance(value, str) and bool(REPOSITORY.fullmatch(value)) and value.split("/")[1] not in {".", ".."}
+
+
+def github_from_url(url: str) -> str | None:
+    """Extract a GitHub.com identifier from HTTPS, SSH or SCP-style Git remotes."""
+    url = url.strip()
+    match = re.fullmatch(r"git@github\.com:(.+)", url, re.IGNORECASE)
+    if match:
+        path = match.group(1)
+    else:
+        try:
+            parts = urlsplit(url)
+            if parts.scheme not in {"https", "ssh", "git"} or parts.hostname != "github.com":
+                return None
+            if parts.query or parts.fragment:
+                return None
+            path = parts.path.removeprefix("/")
+        except ValueError:
+            return None
+    path = path.rstrip("/").removesuffix(".git")
+    return path if valid_repository(path) else None
+
+
+def resolve_github(item: dict[str, Any], repository: Path) -> str | None:
+    """Prefer explicit metadata, then configured URL, then the local origin; never guess names."""
+    if item.get("github") is not None:
+        return item["github"] if valid_repository(item["github"]) else None
+    if "url" in item:
+        return github_from_url(item["url"])
+    try:
+        return github_from_url(run_git(repository, "remote", "get-url", "origin"))
+    except (RuntimeError, OSError):
+        return None
+
+
+def gh_run(*args: str) -> subprocess.CompletedProcess[str]:
+    """Execute gh without prompts, debug traces, shell interpolation or credential output."""
+    env = os.environ.copy()
+    env.pop("GH_DEBUG", None)
+    env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
+    return subprocess.run(
+        ["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env=env, check=False, timeout=600,
+    )
+
+
+def github_status(enabled: bool = True) -> dict[str, str]:
+    """Check CLI availability and authentication without printing token-bearing output."""
+    if not enabled:
+        return {"state": "disabled", "reason": "GitHub collection disabled in settings.yaml."}
+    if not shutil.which("gh"):
+        return {"state": "unavailable", "reason": "GitHub CLI missing; run make install-gh."}
+    try:
+        result = gh_run("auth", "status", "--hostname", "github.com", "--active")
+        # Older gh versions do not implement --active. The basic command is a safe fallback.
+        if result.returncode and "unknown flag" in result.stderr and "--active" in result.stderr:
+            result = gh_run("auth", "status", "--hostname", "github.com")
+        if result.returncode == 0:
+            return {"state": "available", "reason": "GitHub CLI authenticated."}
+    except (OSError, subprocess.TimeoutExpired):
+        return {"state": "unavailable", "reason": "GitHub CLI authentication check failed."}
+    return {"state": "unavailable", "reason": "GitHub authentication unavailable; run make gh-login."}
+
+
+def api_pages(endpoint: str) -> list[dict[str, Any]]:
+    """Fetch every REST page; reject errors and malformed or truncated responses in full."""
+    result = gh_run("api", "--hostname", "github.com", "--method", "GET", "--paginate", endpoint)
+    if result.returncode:
+        # Do not expose raw stderr (URLs, private data or credentials may be present).
+        stderr = result.stderr.lower()
+        if "rate limit" in stderr or "http 429" in stderr:
+            raise RuntimeError("GitHub API rate limit reached; retry later.")
+        if "http 404" in stderr or "http 403" in stderr or "http 401" in stderr:
+            raise RuntimeError("GitHub API access denied or repository not found; check identity and permissions.")
+        if "http 410" in stderr:
+            raise RuntimeError("GitHub endpoint disabled or unavailable for this repository.")
+        raise RuntimeError("GitHub API request failed; check connection and repository access.")
+    # Without --slurp, gh emits consecutive JSON arrays (compatible with older CLI versions).
+    decoder = json.JSONDecoder()
+    content = result.stdout.strip()
+    if not content:
+        raise ValueError("Empty API response")
+    rows = []
+    while content:
+        page, end = decoder.raw_decode(content)
+        if not isinstance(page, list) or not all(isinstance(row, dict) for row in page):
+            raise ValueError("Expected API list page")
+        rows.extend(page)
+        content = content[end:].lstrip()
+    return rows
+
+
+def timestamp(value: Any, *, required: bool = False) -> str | None:
+    """Validate API timestamps and normalize to UTC; never infer missing dates."""
+    if value is None and not required:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Invalid API timestamp")
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("Missing timestamp timezone")
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]) -> list[dict[str, Any]]:
+    """Keep minimal metrics fields; exclude PRs from issues and deduplicate by number."""
+    records = {}
+    for row in rows:
+        if kind == "issues" and "pull_request" in row:
+            continue
+        number = row["number"]
+        if type(number) is not int or number <= 0 or row["state"] not in {"open", "closed"}:
+            raise ValueError("Invalid GitHub record")
+        user = row.get("user") or {}
+        author = user.get("login") or "Unknown"
+        if not isinstance(author, str):
+            raise ValueError("Invalid author")
+        merged = timestamp(row["merged_at"]) if kind == "pulls" else None
+        closed = timestamp(row["closed_at"])
+        created = timestamp(row["created_at"], required=True)
+        if (merged and row["state"] != "closed") or (row["state"] == "closed" and not closed):
+            raise ValueError("Inconsistent GitHub record state")
+        state = "merged" if merged else row["state"]
+        bot = user.get("type") == "Bot" or author.lower().endswith("[bot]") or any(
+            pattern.lower() in author.lower() for pattern in patterns if pattern
+        )
+        records[number] = {"number": number, "author": author, "is_bot": bot, "state": state,
+                           "created_at": created, "closed_at": closed, "merged_at": merged}
+    return [records[number] for number in sorted(records)]
+
+
+def collect_github(
+    item: dict[str, Any], repository: Path, config: dict[str, Any], status: dict[str, str]
+) -> dict[str, Any]:
+    """Collect issues and PRs independently, keeping unavailable distinct from empty."""
+    identity = resolve_github(item, repository) if status["state"] == "available" else None
+    snapshot: dict[str, Any] = {"repository": identity, "fetched_at": datetime.now(timezone.utc).isoformat()}
+    for kind in KINDS:
+        if status["state"] != "available":
+            snapshot[kind] = {**status, "records": []}
+        elif not identity:
+            snapshot[kind] = {"state": "unavailable", "reason": "No valid GitHub.com repository metadata or origin.",
+                              "records": []}
+        else:
+            try:
+                rows = api_pages(f"repos/{identity}/{kind}?state=all&per_page=100")
+                records = normalize_records(rows, kind, config.get("bot_patterns", []))
+                snapshot[kind] = {"state": "available", "reason": "Complete API snapshot.", "records": records}
+            except RuntimeError as error:
+                snapshot[kind] = {"state": "unavailable", "reason": str(error), "records": []}
+            except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+                snapshot[kind] = {"state": "unavailable", "reason": "GitHub API response or execution failed.",
+                                  "records": []}
+    return snapshot
+
+
+def snapshot_data(
+    metadata: list[dict[str, Any]], repositories: list[str], kind: str, enabled: bool = True
+) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
+    """Scope cached records and coverage to requested names, including missing snapshots."""
+    by_name = {item["name"]: item.get("github", {}) for item in metadata}
+    records, coverage = [], []
+    for name in repositories:
+        snapshot = by_name.get(name, {}) if enabled else {}
+        fallback = {"state": "unavailable" if enabled else "disabled",
+                    "reason": "Run analysis to collect GitHub data." if enabled else "Disabled in settings.yaml."}
+        result = snapshot.get(kind, fallback)
+        coverage.append({"repo": name, "github": snapshot.get("repository"), "state": result["state"],
+                         "reason": result["reason"], "fetched_at": snapshot.get("fetched_at")})
+        if result["state"] == "available":
+            records.extend({"repo": name, **row} for row in result["records"])
+    return pd.DataFrame(records, columns=COLUMNS), coverage
+
+
+def github_events(records: pd.DataFrame, kind: str, tz: str) -> pd.DataFrame:
+    """Represent creation, latest closure, and merge as distinct dated events."""
+    events = []
+    for field, label in [("created_at", "Opened"), ("closed_at", "Closed"), ("merged_at", "Merged")]:
+        if field == "merged_at" and kind == "issues":
+            continue
+        subset = records[records[field].notna()].copy()
+        if field == "closed_at" and kind == "pulls":
+            subset = subset[subset.state != "merged"]
+        subset["date"] = pd.to_datetime(subset[field], utc=True, format="mixed").dt.tz_convert(tz).dt.date
+        subset["event"] = label
+        events.append(subset[["repo", "number", "author", "is_bot", "date", "event"]])
+    return pd.concat(events, ignore_index=True)
