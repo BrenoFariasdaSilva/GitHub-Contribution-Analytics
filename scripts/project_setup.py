@@ -125,11 +125,19 @@ def ensure_git(*, install: bool = True) -> None:
 
 
 
+def gh_path() -> str | None:
+    """Resolve the same managed or system CLI used by analytics."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from contribution_analytics.gh_executable import gh_executable
+
+    return gh_executable(ROOT)
+
+
 def gh_available() -> bool:
     """Verify that the GitHub CLI executable runs."""
     if platform.system() == "Windows":
         refresh_windows_path()
-    executable = shutil.which("gh")
+    executable = gh_path()
     try:
         return bool(executable and subprocess.run(
             [executable, "--version"], capture_output=True, check=False, timeout=15
@@ -169,33 +177,65 @@ def gh_installation_command(system: str | None = None) -> list[str]:
     return command
 
 
+def approve_gh_install(description: str) -> None:
+    """Explain each installation method and require explicit approval before executing it."""
+    print(description)
+    if os.environ.get("GH_INSTALL_APPROVED") == "1":
+        return
+    try:
+        answer = input("Proceed with GitHub CLI installation? [y/N] ").strip().lower()
+    except EOFError as error:
+        raise RuntimeError("GitHub CLI installation needs approval (GH_INSTALL_APPROVED=1)") from error
+    if answer not in {"y", "yes"}:
+        raise RuntimeError("GitHub CLI installation declined")
+
+
+def install_managed_gh() -> None:
+    """Offer the official checksum-verified binary when system installation is unavailable."""
+    sys.path.insert(0, str(ROOT / "src"))
+    sys.path.insert(0, str(ROOT))
+    from contribution_analytics.gh_executable import local_gh
+    from scripts.gh_release import install_release
+
+    destination = local_gh(ROOT)
+    approve_gh_install(f"Download the official GitHub CLI release from github.com/cli/cli to {destination}?")
+    install_release(destination)
+    if not gh_available():
+        raise RuntimeError("GitHub CLI is not yet usable; see https://cli.github.com/")
+    print("GitHub CLI (gh) is available in the project-local tools directory")
+
+
 def ensure_gh(*, install: bool = True) -> None:
-    """Install GitHub CLI only with approval; verify the executable afterward."""
+    """Prefer a package manager; fall back to a verified project-local release if needed."""
     if gh_available():
         print("GitHub CLI (gh) is available")
         return
     if not install or os.environ.get("AUTO_INSTALL_GH", "1") == "0":
         raise RuntimeError("GitHub CLI missing; see https://cli.github.com/ or enable AUTO_INSTALL_GH=1")
-    command = gh_installation_command()
-    print(f"GitHub CLI is missing. Proposed installation: {' '.join(command)}")
-    if os.environ.get("GH_INSTALL_APPROVED") != "1":
-        try:
-            answer = input("Run this installation command? [y/N] ").strip().lower()
-        except EOFError as error:
-            raise RuntimeError("GitHub CLI installation needs approval (GH_INSTALL_APPROVED=1)") from error
-        if answer not in {"y", "yes"}:
-            raise RuntimeError("GitHub CLI installation declined")
+    try:
+        command = gh_installation_command()
+    except RuntimeError as error:
+        print(f"Warning: {error}")
+        install_managed_gh()
+        return
     if command[0] == "choco" and platform.system() == "Windows" and not windows_admin():
-        raise RuntimeError("Chocolatey needs an administrator terminal; use winget or Scoop instead")
+        print("Chocolatey needs an administrator terminal; offering a project-local installation instead")
+        install_managed_gh()
+        return
+    approve_gh_install(f"GitHub CLI is missing. Proposed installation: {' '.join(command)}")
     try:
         result = subprocess.run(command, check=False)
-    except OSError as error:
-        raise RuntimeError("Could not start GitHub CLI installer; see https://cli.github.com/") from error
-    if result.returncode:
-        raise RuntimeError(f"GitHub CLI installation failed (exit {result.returncode}); see https://cli.github.com/")
-    if not gh_available():
-        raise RuntimeError("GitHub CLI is not yet usable; restart the terminal or check PATH")
-    print("GitHub CLI (gh) is available")
+    except OSError:
+        print("Warning: Could not start GitHub CLI installer")
+    else:
+        if result.returncode:
+            print(f"Warning: GitHub CLI installer failed (exit {result.returncode})")
+        elif gh_available():
+            print("GitHub CLI (gh) is available")
+            return
+        else:
+            print("Warning: Installer completed but GitHub CLI is not yet usable")
+    install_managed_gh()
 
 
 def ensure_configured_gh() -> None:
@@ -232,7 +272,9 @@ def main() -> None:
         ensure_configured_gh()
     elif args.action == "gh-login":
         ensure_gh()
-        raise SystemExit(subprocess.run(["gh", "auth", "login", "--hostname", "github.com"], check=False).returncode)
+        raise SystemExit(subprocess.run(
+            [gh_path() or "gh", "auth", "login", "--hostname", "github.com"], check=False
+        ).returncode)
     elif args.action == "config":
         destination = ROOT / "settings.yaml"
         if not destination.exists() and not os.environ.get("CONTRIBUTION_ANALYTICS_CONFIG"):

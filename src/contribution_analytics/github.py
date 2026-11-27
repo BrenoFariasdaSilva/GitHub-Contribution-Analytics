@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +13,10 @@ from urllib.parse import urlsplit
 
 import pandas as pd
 
+from contribution_analytics.gh_executable import gh_executable
 from contribution_analytics.git import run_git
+
+ROOT = Path(__file__).resolve().parents[2]
 
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+\Z")
 KINDS = ("issues", "pulls")
@@ -64,7 +66,7 @@ def gh_run(*args: str) -> subprocess.CompletedProcess[str]:
     env.pop("GH_DEBUG", None)
     env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
     return subprocess.run(
-        ["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+        [gh_executable(ROOT) or "gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
         env=env, check=False, timeout=600,
     )
 
@@ -73,7 +75,7 @@ def github_status(enabled: bool = True) -> dict[str, str]:
     """Check CLI availability and authentication without printing token-bearing output."""
     if not enabled:
         return {"state": "disabled", "reason": "GitHub collection disabled in settings.yaml."}
-    if not shutil.which("gh"):
+    if not gh_executable(ROOT):
         return {"state": "unavailable", "reason": "GitHub CLI missing; run make install-gh."}
     try:
         result = gh_run("auth", "status", "--hostname", "github.com", "--active")

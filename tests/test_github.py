@@ -99,9 +99,9 @@ def test_collection_independent_failure_and_disabled(monkeypatch, tmp_path):
 
 def test_auth_status_handles_missing_and_old_cli(monkeypatch):
     """Missing CLI and invalid auth are distinguishable from working older CLI versions."""
-    monkeypatch.setattr(github.shutil, "which", lambda _: None)
+    monkeypatch.setattr(github, "gh_executable", lambda _: None)
     assert github.github_status()["state"] == "unavailable"
-    monkeypatch.setattr(github.shutil, "which", lambda _: "gh")
+    monkeypatch.setattr(github, "gh_executable", lambda _: "gh")
     results = iter([SimpleNamespace(returncode=1, stderr="unknown flag: --active"),
                     SimpleNamespace(returncode=0, stderr="secret")])
     monkeypatch.setattr(github, "gh_run", lambda *a: next(results))

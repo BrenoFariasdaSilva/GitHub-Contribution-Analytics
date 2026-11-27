@@ -186,6 +186,11 @@ def test_gh_install_approval_and_verification(monkeypatch) -> None:
         project_setup.ensure_gh()
     monkeypatch.setenv("GH_INSTALL_APPROVED", "1")
     monkeypatch.setattr(project_setup.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0))
+    def fallback():
+        """Simulate a failed managed fallback rather than downloading in the test."""
+        raise RuntimeError("not yet usable")
+
+    monkeypatch.setattr(project_setup, "install_managed_gh", fallback)
     with pytest.raises(RuntimeError, match="not yet usable"):
         project_setup.ensure_gh()
     states = iter([False, True])
