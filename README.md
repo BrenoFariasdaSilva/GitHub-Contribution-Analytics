@@ -59,17 +59,23 @@ Existing installations automatically copy `config/settings.yaml` to the root on 
 Edit `settings.yaml` with repository names and exactly one `path` or `url` per entry. For example, local and remote sources can be mixed:
 
 ```yaml
-repositories:
-  local-project:
-    path: /home/user/projects/local-project
-  backend:
-    url: https://github.com/OWNER/backend.git
-    github: OWNER/backend
-  frontend:
-    url: https://github.com/OWNER/frontend.git
-  private-project:
-    url: git@github.com:OWNER/private-project.git
+tabs:
+  Project A:
+    repositories:
+      local-project:
+        path: /home/user/projects/local-project
+      backend:
+        url: https://github.com/OWNER/backend.git
+        github: OWNER/backend
+  Project B:
+    repositories:
+      frontend:
+        url: https://github.com/OWNER/frontend.git
+      private-project:
+        url: git@github.com:OWNER/private-project.git
 ```
+
+Each named tab contains its own `repositories` mapping. Tabs appear above the dashboard in YAML order. Repository names must be unique across tabs; existing top-level `repositories` settings remain supported as a single dashboard without a tab selector. Do not mix both formats. Global settings such as `timezone` and `aliases` apply to every tab.
 
 HTTPS URLs may omit `.git`; `ssh://` and `file://` URLs are also accepted. The optional `github` field remains metadata and is never used as a clone source. Names, aliases, exclusions, timezone, bot patterns, `github_enabled`, and `ownership_enabled` retain their existing behavior. This local settings file is ignored by Git. Display-name precedence is runtime `--display-name`, nonempty `CONTRIBUTION_ANALYTICS_DISPLAY_NAME`, nonempty YAML `display_name`, Git origin, then the application directory. All calendar metrics use the validated `timezone` setting.
 
@@ -121,7 +127,7 @@ PNG export uses Plotly with Kaleido 1.x and requires a locally installed Google 
 ## Commands
 
 - `python main.py [--config PATH] analyze --repo all|CONFIGURED_NAME` — clone or refresh selected URL sources, then extract deduplicated history and current tracked-file LoC; partial runs retain cached analytics for unselected repositories.
-- `python main.py export --all` — write CSV, JSON, and HTML reports under `exports/`.
+- `python main.py export --all` — write CSV, JSON, and HTML reports under `exports/` (legacy configuration) or separate `exports/tabs/<tab-slug>-<hash>/` directories.
 - `python main.py diagnostics` — inspect local repositories and managed cache states without network access; add `--refresh` to clone or fetch remote sources and report refresh, offline, or authentication status.
 - `python main.py test` — run the test suite.
 - `make lint` — run Ruff.
@@ -129,6 +135,8 @@ PNG export uses Plotly with Kaleido 1.x and requires a locally installed Google 
 ## Dashboard
 
 Pages cover repository activity, contributor insights, code evolution, commit patterns, a project-derived contribution calendar, current LoC and historical churn, repository comparison, languages, files/modules, collaboration, historical trends, exports, and source configuration. Charts can be filtered by repository, contributor, date range, and bot inclusion; repository colors are stable and derived from each configured name.
+
+Switch tabs using the selector above the dashboard. The active tab is stored in the browser URL, the selected section stays the same, and repository/contributor/date/bot filters reset to the new tab defaults. Every chart, data explorer, configuration metadata view, and download is scoped to the active tab. CLI analysis processes all configured tabs, and CLI exports are generated separately for each tab.
 
 Every chart has a high-resolution PNG download option. **Prepare all PNG assets (ZIP)** renders and packages the available local-data charts for the selected filters. Charts and PNGs use the active light or dark theme with the same explicit colors; repository colors and chart-specific scales remain intact.
 

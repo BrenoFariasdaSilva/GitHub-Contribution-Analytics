@@ -147,9 +147,12 @@ def export_all(
     metadata: list[dict[str, Any]],
     branding: Branding,
     timezone: str = "UTC",
+    *,
+    output_dir: Path | None = None,
 ) -> list[Path]:
     """Write CSV, JSON, and HTML exports with escaped text and redacted paths."""
-    csv_dir, json_dir, reports = (root / "exports" / name for name in ("csv", "json", "reports"))
+    output = output_dir if output_dir is not None else root / "exports"
+    csv_dir, json_dir, reports = (output / name for name in ("csv", "json", "reports"))
     for directory in (csv_dir, json_dir, reports):
         directory.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []

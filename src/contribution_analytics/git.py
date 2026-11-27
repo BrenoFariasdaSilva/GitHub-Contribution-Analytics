@@ -12,7 +12,8 @@ import pandas as pd
 RECORD = "\x1e"
 FIELD = "\x1f"
 CONVENTIONAL = re.compile(
-    r"^(?P<type>feat|fix|refactor|docs|test|chore|perf|style|build|ci|revert)(?:\((?P<scope>[^)]+)\))?(?P<breaking>!)?:",
+    r"^(?P<type>feat|fix|refactor|docs|test|chore|perf|style|build|ci|revert)"
+    r"(?:\((?P<scope>[^)]+)\))?(?P<breaking>!)?:",
     re.IGNORECASE,
 )
 LANGUAGES = {
@@ -168,7 +169,13 @@ def analyze_repo(
         "is_shallow": run_git(repo, "rev-parse", "--is-shallow-repository").strip() == "true",
         "analyzed_at": datetime.now().astimezone().isoformat(),
     }
-    return pd.DataFrame(commits), pd.DataFrame(files), meta
+    commit_columns = [
+        "repo", "sha", "parents", "author_name", "author_email", "committer_name", "committer_email",
+        "author_date", "committer_date", "message", "refs", "contributor", "is_bot", "is_merge", "commit_type",
+        "scope", "breaking", "additions", "deletions", "binary_files", "files_changed",
+    ]
+    file_columns = ["repo", "sha", "author_date", "contributor", "path", "directory", "language", "is_merge"]
+    return pd.DataFrame(commits, columns=commit_columns), pd.DataFrame(files, columns=file_columns), meta
 
 
 def current_loc(name: str, repo: Path, config: dict[str, Any]) -> pd.DataFrame:
@@ -199,7 +206,8 @@ def current_loc(name: str, repo: Path, config: dict[str, Any]) -> pd.DataFrame:
                 "comment_loc": comments,
             }
         )
-    return pd.DataFrame(rows)
+    columns = ["repo", "path", "directory", "language", "physical_loc", "nonempty_loc", "blank_loc", "comment_loc"]
+    return pd.DataFrame(rows, columns=columns)
 
 
 def save_data(
@@ -214,7 +222,7 @@ def save_data(
 
 def load_data(output: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, Any]]]:
     """Load locally cached analysis data and normalize commit timestamps."""
-    frames = [pd.read_csv(output / f"{label}.csv") for label in ("commits", "files", "loc")]
+    frames = [pd.read_csv(output / f"{label}.csv", dtype={"repo": str}) for label in ("commits", "files", "loc")]
     commits = frames[0]
     for column in ("author_date", "committer_date"):
         if column in commits:

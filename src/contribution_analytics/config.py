@@ -64,11 +64,31 @@ def load_config(path: str | Path) -> dict[str, Any]:
         config = yaml.safe_load(handle) or {}
     if not isinstance(config, dict):
         raise ValueError("Settings must be a YAML mapping")
-    repos = config.get("repositories", {})
+    if "tabs" in config:
+        if "repositories" in config:
+            raise ValueError("Use either settings.tabs or settings.repositories, not both")
+        tabs = config["tabs"]
+        if not isinstance(tabs, dict) or not tabs:
+            raise ValueError("settings.tabs requires at least one named tab")
+        repos = {}
+        for tab, group in tabs.items():
+            if not isinstance(tab, str) or not tab.strip() or not isinstance(group, dict):
+                raise ValueError("settings.tabs requires nonempty tab names and mappings")
+            members = group.get("repositories")
+            if not isinstance(members, dict) or not members:
+                raise ValueError(f"Tab {tab!r} requires named repositories")
+            for name, item in members.items():
+                if name in repos:
+                    raise ValueError(f"Repository {name!r} appears in multiple tabs; use unique repository names")
+                repos[name] = item
+        # The existing CLI and cache use one globally unique repository name per source.
+        config["repositories"] = repos
+    else:
+        repos = config.get("repositories", {})
     if not isinstance(repos, dict) or not repos:
         raise ValueError("settings.repositories requires named repositories with paths or URLs")
     for name, item in repos.items():
-        if not isinstance(name, str) or not name or not isinstance(item, dict):
+        if not isinstance(name, str) or not name.strip() or not isinstance(item, dict):
             raise ValueError("settings.repositories requires named repository mappings")
         has_path, has_url = "path" in item, "url" in item
         if has_path == has_url:

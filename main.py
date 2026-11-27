@@ -16,6 +16,7 @@ from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
 from contribution_analytics.metrics import export_all, github_status
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
+from contribution_analytics.workspaces import repository_tabs, scope_data, tab_export_dir
 
 
 def settings(args: argparse.Namespace) -> dict[str, object]:
@@ -83,7 +84,14 @@ def analyze(args: argparse.Namespace) -> None:
 def export(args: argparse.Namespace) -> None:
     """Generate public-facing exports from the local analysis cache."""
     commits, files, loc, metadata = load_data(ROOT / "data" / "processed")
-    paths = export_all(ROOT, commits, files, loc, metadata, branding(args), str(settings(args)["timezone"]))
+    config = settings(args)
+    identity = branding(args)
+    paths = []
+    for tab, repositories in repository_tabs(config).items():
+        scoped = scope_data(commits, files, loc, metadata, repositories)
+        paths.extend(
+            export_all(ROOT, *scoped, identity, str(config["timezone"]), output_dir=tab_export_dir(ROOT, config, tab))
+        )
     print(f"Generated {len(paths)} exports")
 
 

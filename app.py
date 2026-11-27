@@ -39,6 +39,14 @@ from contribution_analytics.metrics import (
     summary,
 )
 from contribution_analytics.privacy import public_metadata
+from contribution_analytics.workspaces import (
+    matching_file_changes,
+    repository_tabs,
+    resolve_tab,
+    scope_data,
+    switch_tab,
+    tab_export_dir,
+)
 
 CONFIG = load_config(config_path(None, ROOT))
 TIMEZONE = str(CONFIG["timezone"])
@@ -46,14 +54,50 @@ BRANDING = resolve_branding(ROOT, configured_name=str(CONFIG["display_name"]))
 st.set_page_config(page_title=BRANDING.title, page_icon="📊", layout="wide")
 
 
+TABS = repository_tabs(CONFIG)
+
+
+def change_tab() -> None:
+    """Reset data-dependent filters before rendering another repository group."""
+    switch_tab(TABS, st.session_state, st.query_params)
+
+
+active_tab = resolve_tab(TABS, st.query_params.get("tab"))
+if "tabs" in CONFIG:
+    # Use the existing space above the dashboard for the tab navigation.
+    st.markdown(
+        "<style>[data-testid='stMainBlockContainer'], [data-testid='stAppViewBlockContainer'], "
+        ".main .block-container { padding-top: 3.25rem; }</style>",
+        unsafe_allow_html=True,
+    )
+    active_tab = st.segmented_control(
+        "Repository tabs",
+        list(TABS),
+        default=active_tab,
+        key="tab_selector",
+        on_change=change_tab,
+        label_visibility="collapsed",
+    ) or active_tab
+    if st.query_params.get("tab") != active_tab:
+        st.query_params["tab"] = active_tab
+    st.divider()
+
+export_dir = tab_export_dir(ROOT, CONFIG, active_tab)
+download_slug = f"{BRANDING.slug}-{export_dir.name}" if "tabs" in CONFIG else BRANDING.slug
+
+
 @st.cache_data
-def data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, object]]]:
-    """Load the cached data set for the dashboard."""
+def data(cache_version: tuple[int, ...]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, object]]]:
+    """Load the dashboard data, invalidating Streamlit's cache when analysis files change."""
     return load_data(ROOT / "data" / "processed")
 
 
 try:
-    commits, file_changes, loc, metadata = data()
+    cache_dir = ROOT / "data" / "processed"
+    cache_version = tuple(
+        (cache_dir / name).stat().st_mtime_ns for name in ("commits.csv", "files.csv", "loc.csv", "metadata.json")
+    )
+    commits, file_changes, loc, metadata = scope_data(*data(cache_version), TABS[active_tab])
 except FileNotFoundError:
     st.error("No processed data. Run `python main.py analyze --repo all` first.")
     st.stop()
@@ -80,6 +124,10 @@ pages = [
     "Code Evolution",
     "Commit Patterns",
 ]
+if commits.empty:
+    st.warning(f"No analyzed commits in {active_tab}. Run `python main.py analyze --repo all` first.")
+    st.stop()
+
 available_repos = sorted(commits.repo.unique())
 available_people = sorted(commits.contributor.dropna().unique())
 url_page = st.query_params.get("page", "Overview")
@@ -99,16 +147,24 @@ except (TypeError, ValueError):
     initial_dates = (minimum, maximum)
 
 
+def filter_key(name: str) -> str:
+    """Give each tab activation fresh filter widgets, even when options overlap."""
+    if "tabs" not in CONFIG:
+        return name
+    return f"{name}:{export_dir.name}:{st.session_state.get('tab_generation', 0)}"
+
+
 def persist_navigation() -> None:
     """Make browser reload restore dashboard scope without server-side state."""
-    current_dates = st.session_state["date_range_filter"]
+    current_dates = st.session_state[filter_key("date_range_filter")]
     st.query_params["page"] = st.session_state["page_selector"]
-    st.query_params["repo"] = st.session_state["repository_filter"]
-    st.query_params["repos"] = "none" if not st.session_state["repository_filter"] else "selected"
-    st.query_params["contributor"] = st.session_state["contributor_filter"]
-    st.query_params["humans"] = "1" if st.session_state["human_filter"] else "0"
-    st.query_params["start"] = current_dates[0].isoformat()
-    st.query_params["end"] = current_dates[1].isoformat()
+    st.query_params["repo"] = st.session_state[filter_key("repository_filter")]
+    st.query_params["repos"] = "none" if not st.session_state[filter_key("repository_filter")] else "selected"
+    st.query_params["contributor"] = st.session_state[filter_key("contributor_filter")]
+    st.query_params["humans"] = "1" if st.session_state[filter_key("human_filter")] else "0"
+    if len(current_dates) == 2:
+        st.query_params["start"] = current_dates[0].isoformat()
+        st.query_params["end"] = current_dates[1].isoformat()
 
 
 with st.sidebar:
@@ -119,16 +175,16 @@ with st.sidebar:
         "Repositories",
         available_repos,
         default=initial_repositories(available_repos, url_repos, st.query_params.get("repos") == "none"),
-        key="repository_filter",
+        key=filter_key("repository_filter"),
         on_change=persist_navigation,
     )
     selected_people = st.multiselect(
-        "Contributors", available_people, default=url_people, key="contributor_filter", on_change=persist_navigation
+        "Contributors", available_people, default=url_people, key=filter_key("contributor_filter"), on_change=persist_navigation
     )
     human_only = st.checkbox(
         "Human contributors only",
         value=st.query_params.get("humans", "1") == "1",
-        key="human_filter",
+        key=filter_key("human_filter"),
         on_change=persist_navigation,
     )
     dates = st.date_input(
@@ -136,7 +192,7 @@ with st.sidebar:
         value=initial_dates,
         min_value=minimum,
         max_value=maximum,
-        key="date_range_filter",
+        key=filter_key("date_range_filter"),
         on_change=persist_navigation,
     )
     if len(dates) != 2:
@@ -145,7 +201,7 @@ with st.sidebar:
 filtered = filter_commits(
     commits, selected_repos, selected_people if selected_people else None, dates[0], dates[1], human_only, TIMEZONE
 )
-filtered_files = file_changes[file_changes.sha.isin(filtered.sha)]
+filtered_files = matching_file_changes(file_changes, filtered)
 filtered_loc = loc[loc.repo.isin(selected_repos)]
 color = repository_colors(available_repos)
 
@@ -154,7 +210,7 @@ def chart(fig, title: str) -> None:
     """Render a chart and provide a safe PNG download when Kaleido is available."""
     style_chart(fig, title, plotly_theme())
     st.plotly_chart(fig, width="stretch", theme=None)
-    filename = f"{BRANDING.slug}-{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')}.png"
+    filename = f"{download_slug}-{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')}.png"
     try:
         image = png_bytes(fig)
     except (RuntimeError, ValueError) as error:
@@ -382,10 +438,12 @@ def all_figures(
 
 def build_assets_zip(commits_data: pd.DataFrame, files_data: pd.DataFrame, loc_data: pd.DataFrame) -> bytes:
     """Render the dashboard's local-data charts into a downloadable ZIP archive."""
-    return figures_zip(all_figures(commits_data, files_data, loc_data), BRANDING.slug)
+    return figures_zip(all_figures(commits_data, files_data, loc_data), download_slug)
 
 
 asset_scope = (
+    active_tab,
+    cache_version,
     tuple(selected_repos),
     tuple(selected_people),
     human_only,
@@ -403,7 +461,7 @@ with st.sidebar:
         st.download_button(
             "Download all PNG assets (ZIP)",
             st.session_state["assets_zip"],
-            f"{BRANDING.slug}-assets.zip",
+            f"{download_slug}-assets.zip",
             "application/zip",
             width="stretch",
         )
@@ -748,13 +806,22 @@ elif page == "Data Explorer":
     st.title("Data explorer")
     st.dataframe(filtered.sort_values("author_date", ascending=False), width="stretch", hide_index=True)
     st.download_button(
-        "Download filtered commits CSV", filtered.to_csv(index=False), "filtered_commits.csv", "text/csv"
+        "Download filtered commits CSV",
+        filtered.to_csv(index=False),
+        f"{download_slug}-filtered_commits.csv" if "tabs" in CONFIG else "filtered_commits.csv",
+        "text/csv",
     )
 elif page == "Export Reports":
     st.title("Export reports")
-    st.write("Use `python main.py export --all` to regenerate CSV, JSON, and executive HTML report.")
+    st.write("Use `python main.py export --all` to regenerate CSV, JSON, and executive HTML reports.")
+    report_paths = [
+        path
+        for kind in ("csv", "json", "reports", "charts")
+        for path in (export_dir / kind).rglob("*")
+        if path.is_file()
+    ]
     st.dataframe(
-        pd.DataFrame({"path": [str(p.relative_to(ROOT)) for p in (ROOT / "exports").rglob("*") if p.is_file()]}),
+        pd.DataFrame({"path": [str(p.relative_to(ROOT)) for p in sorted(report_paths)]}),
         hide_index=True,
     )
 else:
