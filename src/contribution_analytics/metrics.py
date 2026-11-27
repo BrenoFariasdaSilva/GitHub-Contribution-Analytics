@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 from html import escape
 from itertools import pairwise
@@ -9,6 +10,7 @@ from typing import Any
 import pandas as pd
 
 from contribution_analytics.branding import Branding
+from contribution_analytics.github import KINDS, github_events, snapshot_data, snapshot_summary
 from contribution_analytics.privacy import public_metadata
 
 
@@ -131,14 +133,6 @@ def summary(commits: pd.DataFrame, files: pd.DataFrame, loc: pd.DataFrame, timez
     }
 
 
-def github_status() -> dict[str, str]:
-    """Describe unavailable optional GitHub-only metrics without fabricating data."""
-    return {
-        "state": "unavailable",
-        "reason": "GitHub CLI authentication unavailable; run `gh auth login -h github.com` then refresh GitHub data.",
-    }
-
-
 def export_all(
     root: Path,
     commits: pd.DataFrame,
@@ -149,6 +143,8 @@ def export_all(
     timezone: str = "UTC",
     *,
     output_dir: Path | None = None,
+    github_enabled: bool = True,
+    repositories: list[str] | None = None,
 ) -> list[Path]:
     """Write CSV, JSON, and HTML exports with escaped text and redacted paths."""
     output = output_dir if output_dir is not None else root / "exports"
@@ -163,17 +159,32 @@ def export_all(
         frame.to_json(json_path, orient="records", date_format="iso", indent=2)
         written.extend([csv_path, json_path])
     overall = summary(commits, files, loc, timezone)
+    github_summary = {}
+    names = repositories if repositories is not None else [item["name"] for item in metadata]
+    for kind in KINDS:
+        records, coverage = snapshot_data(metadata, names, kind, github_enabled)
+        github_summary[kind] = {**snapshot_summary(records, coverage, kind), "coverage": coverage}
+        label = "github_issues" if kind == "issues" else "github_pull_requests"
+        for suffix, frame in [("", records), ("_events", github_events(records, kind, timezone)),
+                              ("_coverage", pd.DataFrame(coverage))]:
+            csv_path = csv_dir / f"{label}{suffix}.csv"
+            json_path = json_dir / f"{label}{suffix}.json"
+            frame.to_csv(csv_path, index=False)
+            frame.to_json(json_path, orient="records", date_format="iso", indent=2)
+            written.extend([csv_path, json_path])
     report = reports / f"{branding.slug}-executive-summary.html"
     html = (
         f"<html><body><h1>{escape(branding.title)}</h1><h2>Local Git analysis</h2>"
         f"<pre>{escape(pd.Series(overall).to_string())}</pre>"
-        "<p>GitHub-only metrics: unavailable unless authenticated API data is refreshed.</p></body></html>"
+        f"<h2>GitHub issues and pull requests (snapshot, see coverage)</h2>"
+        f"<pre>{escape(json.dumps(github_summary, indent=2, ensure_ascii=False))}</pre></body></html>"
     )
     report.write_text(html, encoding="utf-8")
-    (json_dir / "analysis_metadata.json").write_text(
-        pd.Series({"repositories": public_metadata(metadata), "summary": overall, "github": github_status()}).to_json(
+    metadata_path = json_dir / "analysis_metadata.json"
+    metadata_path.write_text(
+        pd.Series({"repositories": public_metadata(metadata), "summary": overall, "github": github_summary}).to_json(
             indent=2
         ),
         encoding="utf-8",
     )
-    return written + [report]
+    return written + [report, metadata_path]

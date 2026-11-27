@@ -97,7 +97,10 @@ def export(args: argparse.Namespace) -> None:
     for tab, repositories in repository_tabs(config).items():
         scoped = scope_data(commits, files, loc, metadata, repositories)
         paths.extend(
-            export_all(ROOT, *scoped, identity, str(config["timezone"]), output_dir=tab_export_dir(ROOT, config, tab))
+            export_all(
+                ROOT, *scoped, identity, str(config["timezone"]), output_dir=tab_export_dir(ROOT, config, tab),
+                github_enabled=config["github_enabled"], repositories=repositories,
+            )
         )
     print(f"Generated {len(paths)} exports")
 

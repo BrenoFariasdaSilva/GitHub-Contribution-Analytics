@@ -30,11 +30,11 @@ from contribution_analytics.charts import (
 )
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import load_data
+from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
 from contribution_analytics.metrics import (
     commit_daily,
     contribution_streaks,
     filter_commits,
-    github_status,
     initial_repositories,
     summary,
 )
@@ -124,18 +124,20 @@ pages = [
     "Code Evolution",
     "Commit Patterns",
 ]
-if commits.empty:
-    st.warning(f"No analyzed commits in {active_tab}. Run `python main.py analyze --repo all` first.")
-    st.stop()
-
-available_repos = sorted(commits.repo.unique())
+available_repos = sorted(TABS[active_tab], key=str.casefold)
 available_people = sorted(commits.contributor.dropna().unique())
 url_page = st.query_params.get("page", "Overview")
 initial_page = url_page if url_page in pages else "Overview"
 url_repos = [value for value in st.query_params.get_all("repo") if value in available_repos]
 url_people = [value for value in st.query_params.get_all("contributor") if value in available_people]
 local_dates = pd.to_datetime(commits.author_date, utc=True).dt.tz_convert(TIMEZONE).dt.date
-minimum, maximum = local_dates.min(), local_dates.max()
+# GitHub activity may predate or follow Git history (or exist without any local commits).
+known_dates = local_dates.dropna().tolist()
+for kind in KINDS:
+    github_records, _ = snapshot_data(metadata, available_repos, kind, CONFIG["github_enabled"])
+    known_dates.extend(github_events(github_records, kind, TIMEZONE).date.tolist())
+today = pd.Timestamp.now(tz=TIMEZONE).date()
+minimum, maximum = (min(known_dates), max(known_dates)) if known_dates else (today, today)
 try:
     initial_dates = (
         pd.Timestamp(st.query_params.get("start", minimum)).date(),
@@ -179,7 +181,8 @@ with st.sidebar:
         on_change=persist_navigation,
     )
     selected_people = st.multiselect(
-        "Contributors", available_people, default=url_people, key=filter_key("contributor_filter"), on_change=persist_navigation
+        "Contributors", available_people, default=url_people,
+        key=filter_key("contributor_filter"), on_change=persist_navigation
     )
     human_only = st.checkbox(
         "Human contributors only",
@@ -467,13 +470,61 @@ with st.sidebar:
         )
 
 
-def unavailable(kind: str) -> None:
-    """Show an explicit empty state for unavailable optional data sources."""
-    st.info(f"{kind} analytics unavailable. {github_status()['reason']}")
+def render_github(kind: str) -> None:
+    """Render tab-scoped GitHub events with explicit coverage and GitHub-specific author selection."""
+    records, coverage = snapshot_data(metadata, selected_repos, kind, CONFIG["github_enabled"])
+    available = sum(item["state"] == "available" for item in coverage)
+    st.caption("Cached GitHub data from the latest analysis of each repository. Run `make analyze` to refresh.")
+    st.dataframe(pd.DataFrame(coverage), hide_index=True, width="stretch")
+    if not available:
+        st.info("GitHub data unavailable. Enable github_enabled, run `make gh-login`, then `make analyze`.")
+        return
+    if available != len(coverage):
+        st.warning(f"Partial coverage: {available}/{len(coverage)} repositories. Counts include available data only.")
+    st.caption("Date range filters event dates. Authors are the GitHub logins of creators, not closers or mergers. "
+               "The Git contributor filter is not applied.")
+    authors = sorted(records.author.unique(), key=str.casefold)
+    selected_authors = st.multiselect("GitHub authors", authors, key=filter_key(f"github_authors_{kind}"))
+    events = filter_events(records, kind, TIMEZONE, *dates, authors=selected_authors or None, humans_only=human_only)
+    labels = ["Opened", "Closed"] if kind == "issues" else ["Opened", "Merged", "Closed"]
+    cols = st.columns(len(labels))
+    for col, label in zip(cols, labels):
+        display = "Closed without merge" if kind == "pulls" and label == "Closed" else label
+        col.metric(display, int((events.event == label).sum()))
+    st.caption("Closures reflect the latest closed_at timestamp; reopened history and review events are not collected.")
+    if events.empty:
+        st.info("No matching events in the selected date range and author filters.")
+    else:
+        daily = events.groupby(["date", "event"], as_index=False).size()
+        chart(px.bar(daily, x="date", y="size", color="event", barmode="group"), f"{page} activity by day")
+        per_author = events.groupby(["author", "event"], as_index=False).size()
+        chart(px.bar(per_author, x="author", y="size", color="event", barmode="group"), f"{page} by GitHub author")
+        per_repo = events.groupby(["repo", "event"], as_index=False).size()
+        chart(px.bar(per_repo, x="repo", y="size", color="event", barmode="group"), f"{page} by repository")
+    st.dataframe(events.sort_values("date", ascending=False), hide_index=True, width="stretch")
+    st.download_button("Download filtered GitHub events CSV", events.to_csv(index=False),
+                       f"{download_slug}-{kind}-events.csv", "text/csv")
+    st.download_button("Download GitHub coverage CSV", pd.DataFrame(coverage).to_csv(index=False),
+                       f"{download_slug}-{kind}-coverage.csv", "text/csv")
+    scoped_records = records[~records.is_bot.astype(bool)] if human_only else records
+    if selected_authors:
+        scoped_records = scoped_records[scoped_records.author.isin(selected_authors)]
+    st.subheader("Current state (all creation dates)")
+    st.caption("Snapshot counts, independent of the selected date range; the latest state is not a historical state.")
+    totals = snapshot_summary(scoped_records, coverage, kind)
+    states = ["open", "closed"] if kind == "issues" else ["open", "merged", "closed"]
+    for col, state in zip(st.columns(len(states)), states):
+        label = "Closed without merge" if kind == "pulls" and state == "closed" else state.title()
+        col.metric(label, totals[state])
 
 
 if not selected_repos:
     st.warning("No repositories selected. Choose at least one repository to view analytics.")
+    st.stop()
+
+
+if filtered.empty and page not in {"Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports"}:
+    st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
 
 
@@ -736,7 +787,7 @@ elif page == "Code Ownership":
     st.write("Enable `ownership_enabled` in configuration before adding cached blame analysis.")
 elif page in {"Pull Requests", "Issues"}:
     st.title(page)
-    unavailable(page)
+    render_github("pulls" if page == "Pull Requests" else "issues")
 elif page == "Repository Comparison":
     st.title("Repository comparison")
     comparison = repository_comparison(filtered, filtered_loc, TIMEZONE)
@@ -791,7 +842,7 @@ elif page == "Collaboration":
     st.title("Collaboration")
     matrix = pd.crosstab(filtered_files.contributor, filtered_files.directory)
     chart(px.imshow(matrix, aspect="auto", color_continuous_scale="Viridis"), "Contributor versus directory activity")
-    st.info("PR review network requires authenticated GitHub data.")
+    st.info("PR review network is not implemented; see Pull Requests for lifecycle metrics.")
 elif page == "Historical Trends":
     st.title("Historical trends")
     monthly = (
@@ -829,7 +880,8 @@ else:
     st.json(
         {
             "repositories": public_metadata(metadata),
-            "github": github_status(),
+            "github": {kind: snapshot_data(metadata, selected_repos, kind, CONFIG["github_enabled"])[1]
+                       for kind in KINDS},
             "scope": "Local Git refs (--all), unique SHAs, ordinary-commit numstat churn; "
             "current LoC from Git-tracked files.",
         }

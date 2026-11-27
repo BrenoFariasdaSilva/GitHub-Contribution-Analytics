@@ -133,3 +133,18 @@ def test_cli_partial_analysis_retains_other_repositories(tmp_path, monkeypatch):
     assert len(github.snapshot_data(metadata, ["two"], "issues")[0]) == 1
     assert github.snapshot_data(metadata, ["one"], "issues")[0].empty
     assert len(github.snapshot_data(metadata, ["two"], "pulls")[0]) == 1
+
+
+def test_event_filters_do_not_confuse_opening_and_closure_dates():
+    """Date filtering is per event, authors use login, and bots are excluded independently."""
+    records = github.normalize_records([
+        row(1, state="closed", closed="2025-01-04T00:00:00Z", login="alice"),
+        row(2, state="closed", closed="2025-01-04T00:00:00Z", login="automation", bot=True),
+    ], "issues", [])
+    metadata = [{"name": "repo", "github": {"issues": {"state": "available", "reason": "ok", "records": records}}}]
+    frame, coverage = github.snapshot_data(metadata, ["repo"], "issues")
+    events = github.filter_events(frame, "issues", "UTC", date(2025, 1, 4), date(2025, 1, 4), humans_only=True)
+    assert events.event.tolist() == ["Closed"] and events.author.tolist() == ["alice"]
+    assert github.filter_events(frame, "issues", "UTC", date(2025, 1, 4), date(2025, 1, 4), authors=["bob"]).empty
+    assert github.snapshot_summary(frame, coverage, "issues")["closed"] == 2
+    assert github.snapshot_summary(frame.iloc[:0], [{"state": "unavailable"}], "issues")["closed"] is None

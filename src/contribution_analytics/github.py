@@ -210,3 +210,38 @@ def github_events(records: pd.DataFrame, kind: str, tz: str) -> pd.DataFrame:
         subset["event"] = label
         events.append(subset[["repo", "number", "author", "is_bot", "date", "event"]])
     return pd.concat(events, ignore_index=True)
+
+
+def filter_events(
+    records: pd.DataFrame, kind: str, tz: str, start: Any, end: Any,
+    *, authors: list[str] | None = None, humans_only: bool = False,
+) -> pd.DataFrame:
+    """Filter GitHub lifecycle events by event date and GitHub author, not Git identity."""
+    events = github_events(records, kind, tz)
+    if humans_only:
+        events = events[~events.is_bot.astype(bool)]
+    if authors is not None:
+        events = events[events.author.isin(authors)]
+    return events[events.date.between(start, end)]
+
+
+def snapshot_summary(records: pd.DataFrame, coverage: list[dict[str, Any]], kind: str) -> dict[str, Any]:
+    """Return all-history snapshot counts, with explicit coverage and null for unavailable totals."""
+    available = sum(item["state"] == "available" for item in coverage)
+    counts = {"total": len(records), "open": int((records.state == "open").sum()),
+              "closed": int((records.state == "closed").sum())}
+    if kind == "pulls":
+        counts["merged"] = int((records.state == "merged").sum())
+    state = "unavailable"
+    if coverage and available == len(coverage):
+        state = "available"
+    elif available:
+        state = "partial"
+    elif coverage and all(item["state"] == "disabled" for item in coverage):
+        state = "disabled"
+    return {
+        "repositories_available": available,
+        "repositories_requested": len(coverage),
+        "state": state,
+        **{key: value if available else None for key, value in counts.items()},
+    }

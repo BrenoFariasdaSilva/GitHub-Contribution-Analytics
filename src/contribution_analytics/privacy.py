@@ -7,8 +7,8 @@ from typing import Any
 
 
 def public_metadata(metadata: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Remove local repository paths before writing shareable exports."""
-    return [{key: value for key, value in item.items() if key != "path"} for item in metadata]
+    """Remove local paths and embedded GitHub records (exported separately with coverage)."""
+    return [{key: value for key, value in item.items() if key not in {"path", "github"}} for item in metadata]
 
 
 def safe_relative_path(path: Path, root: Path) -> str:
