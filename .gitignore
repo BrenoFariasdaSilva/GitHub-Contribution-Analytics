@@ -84,6 +84,10 @@ db.sqlite3-journal
 .env.*
 !.env.example
 .streamlit/secrets.toml
+/settings.yaml
+/settings.local.yaml
+/settings.local.yml
+# Keep legacy machine-specific files ignored during migration.
 config/settings.yaml
 config/settings.local.yaml
 config/settings.local.yml

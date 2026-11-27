@@ -55,7 +55,7 @@ def validate_repo_url(url: str) -> None:
 
 def config_path(explicit_path: str | Path | None, root: Path) -> Path:
     """Resolve an explicit, environment-provided, or default settings path."""
-    return Path(explicit_path or os.environ.get("CONTRIBUTION_ANALYTICS_CONFIG", root / "config" / "settings.yaml"))
+    return Path(explicit_path or os.environ.get("CONTRIBUTION_ANALYTICS_CONFIG", root / "settings.yaml"))
 
 
 def load_config(path: str | Path) -> dict[str, Any]:

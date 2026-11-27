@@ -131,9 +131,10 @@ def main() -> None:
     elif args.action in {"install-git", "ensure-git"}:
         ensure_git()
     elif args.action == "config":
-        destination = ROOT / "config" / "settings.yaml"
-        if not destination.exists():
-            shutil.copyfile(ROOT / "config" / "settings.example.yaml", destination)
+        destination = ROOT / "settings.yaml"
+        if not destination.exists() and not os.environ.get("CONTRIBUTION_ANALYTICS_CONFIG"):
+            legacy = ROOT / "config" / "settings.yaml"
+            shutil.copyfile(legacy if legacy.is_file() else ROOT / "settings.example.yaml", destination)
     elif args.action == "run":
         if not args.command:
             raise RuntimeError("run requires a command")

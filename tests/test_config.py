@@ -101,3 +101,11 @@ def test_local_dashboard_disables_usage_telemetry() -> None:
     """The local-first browser must not send Streamlit usage events."""
     settings = tomllib.loads((Path(__file__).resolve().parents[1] / ".streamlit" / "config.toml").read_text())
     assert settings["browser"]["gatherUsageStats"] is False
+
+
+def test_config_path_defaults_to_project_root(monkeypatch, tmp_path: Path) -> None:
+    """The root settings file is the default; an environment override still wins."""
+    monkeypatch.delenv("CONTRIBUTION_ANALYTICS_CONFIG", raising=False)
+    assert config_path(None, tmp_path) == tmp_path / "settings.yaml"
+    monkeypatch.setenv("CONTRIBUTION_ANALYTICS_CONFIG", "alternate.yaml")
+    assert config_path(None, tmp_path) == Path("alternate.yaml")

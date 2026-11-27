@@ -54,7 +54,9 @@ python3 scripts/project_setup.py config
 
 If Git is not installed yet, download the application archive first; the setup helper can then offer to install Git. On Windows, use `py -3 scripts/project_setup.py config` instead of the `python3` command above.
 
-Edit `config/settings.yaml` with repository names and exactly one `path` or `url` per entry. For example, local and remote sources can be mixed:
+Existing installations automatically copy `config/settings.yaml` to the root on setup if the root file is missing; the old file is left intact.
+
+Edit `settings.yaml` with repository names and exactly one `path` or `url` per entry. For example, local and remote sources can be mixed:
 
 ```yaml
 repositories:
@@ -136,7 +138,7 @@ Every chart has a high-resolution PNG download option. **Prepare all PNG assets 
 - **Historical additions, deletions, and churn** — Git `--numstat` for ordinary commits only; merge commits are excluded to avoid misleading churn.
 - **Current LoC** — physical lines in Git-tracked, readable source files after configured exclusions; it is not historical additions.
 - **Activity calendar** — local Git authored commits in the configured timezone; it is not GitHub's official contribution calendar.
-- **Identity** — author and committer are retained separately. Contributors are canonicalized only through exact email/name aliases in `config/settings.yaml`.
+- **Identity** — author and committer are retained separately. Contributors are canonicalized only through exact email/name aliases in `settings.yaml`.
 - **Ownership** — disabled by default. Future Git blame data represents surviving-line attribution, not responsibility or quality.
 - **Commit timing** — local author timestamp distributions and intervals; they do not measure time spent programming.
 - **Repository comparison** — filtered commit, contributor, activity-day, LoC, churn, and Conventional Commit adoption figures; higher values are not quality rankings.

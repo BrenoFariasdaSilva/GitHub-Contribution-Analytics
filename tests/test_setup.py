@@ -115,3 +115,29 @@ def test_run_dispatches_command_with_current_environment(monkeypatch) -> None:
     with pytest.raises(SystemExit) as error:
         project_setup.main()
     assert called == ["path", ["python", "-m", "pytest"]] and error.value.code == 3
+
+
+def test_config_setup_migrates_without_overwriting(monkeypatch, tmp_path) -> None:
+    """Copy legacy settings safely, preserve existing root settings, and support clean setup."""
+    monkeypatch.setattr(project_setup, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["project_setup.py", "config"])
+    monkeypatch.delenv("CONTRIBUTION_ANALYTICS_CONFIG", raising=False)
+    example = tmp_path / "settings.example.yaml"
+    example.write_text("example", encoding="utf-8")
+    legacy = tmp_path / "config" / "settings.yaml"
+    legacy.parent.mkdir()
+    legacy.write_text("legacy", encoding="utf-8")
+    destination = tmp_path / "settings.yaml"
+    project_setup.main()
+    assert destination.read_text() == legacy.read_text() == "legacy"
+    destination.write_text("custom", encoding="utf-8")
+    project_setup.main()
+    assert destination.read_text() == "custom"
+    destination.unlink()
+    legacy.unlink()
+    project_setup.main()
+    assert destination.read_text() == "example"
+    destination.unlink()
+    monkeypatch.setenv("CONTRIBUTION_ANALYTICS_CONFIG", "alternate.yaml")
+    project_setup.main()
+    assert not destination.exists()

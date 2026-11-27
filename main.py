@@ -120,12 +120,16 @@ def tests(_: argparse.Namespace) -> None:
 
 def main() -> None:
     """Parse CLI arguments and dispatch the chosen action."""
-    default_name = str(load_config(config_path(None, ROOT))["display_name"])
+    bootstrap = argparse.ArgumentParser(add_help=False)
+    bootstrap.add_argument("--config")
+    known, _ = bootstrap.parse_known_args()
+    path = config_path(known.config, ROOT)
+    default_name = str(load_config(path)["display_name"]) if path.is_file() else ""
     parser = argparse.ArgumentParser(
         description=f"{resolve_branding(ROOT, configured_name=default_name).title} local-first analytics"
     )
     parser.add_argument(
-        "--config", help="Path to YAML settings; defaults to CONTRIBUTION_ANALYTICS_CONFIG or config/settings.yaml"
+        "--config", help="Path to YAML settings; defaults to CONTRIBUTION_ANALYTICS_CONFIG or settings.yaml"
     )
     parser.add_argument("--display-name", help="Override the resolved application display name for this invocation")
     actions = parser.add_subparsers(dest="action", required=True)

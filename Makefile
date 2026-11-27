@@ -17,10 +17,10 @@ install-git ensure-git:
 venv:
 	$(PYTHON) -m venv .venv
 
-config/settings.yaml: config/settings.example.yaml
+settings.yaml: settings.example.yaml
 	$(PYTHON) scripts/project_setup.py config
 
-install: ensure-git venv config/settings.yaml
+install: ensure-git venv settings.yaml
 	$(VENV_PYTHON) -m pip install --upgrade pip
 	$(VENV_PYTHON) -m pip install -r requirements.txt
 

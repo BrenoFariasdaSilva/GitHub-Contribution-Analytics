@@ -1,4 +1,4 @@
-# Copy to config/settings.yaml and configure exactly one path or url per repository.
+# Copy to settings.yaml and configure exactly one path or url per repository.
 # CONTRIBUTION_ANALYTICS_CONFIG selects an alternate settings file.
 # CONTRIBUTION_ANALYTICS_DISPLAY_NAME overrides the display name.
 repositories:
