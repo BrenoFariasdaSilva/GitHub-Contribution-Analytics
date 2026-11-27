@@ -141,3 +141,18 @@ def test_config_setup_migrates_without_overwriting(monkeypatch, tmp_path) -> Non
     monkeypatch.setenv("CONTRIBUTION_ANALYTICS_CONFIG", "alternate.yaml")
     project_setup.main()
     assert not destination.exists()
+
+
+def test_make_default_runs_same_pipeline_as_explicit_run() -> None:
+    """Bare Make includes the same virtualenv, analysis, export, and server steps."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("make"):
+        pytest.skip("GNU Make is not installed")
+    root = project_setup.ROOT
+    default = subprocess.check_output(["make", "-n"], cwd=root, text=True)
+    explicit = subprocess.check_output(["make", "-n", "run"], cwd=root, text=True)
+    assert default == explicit
+    for step in ("-m venv", "pip install --no-user", "main.py analyze", "main.py export", "streamlit run app.py"):
+        assert step in default

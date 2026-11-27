@@ -1,3 +1,5 @@
+.DEFAULT_GOAL := run
+
 ifeq ($(OS),Windows_NT)
 PYTHON ?= py -3
 VENV_PYTHON := .venv/Scripts/python.exe
@@ -21,8 +23,8 @@ settings.yaml: settings.example.yaml
 	$(PYTHON) scripts/project_setup.py config
 
 install: ensure-git venv settings.yaml
-	$(VENV_PYTHON) -m pip install --upgrade pip
-	$(VENV_PYTHON) -m pip install -r requirements.txt
+	$(VENV_PYTHON) -m pip install --no-user --upgrade pip
+	$(VENV_PYTHON) -m pip install --no-user -r requirements.txt
 
 analyze: install
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py analyze --repo all
