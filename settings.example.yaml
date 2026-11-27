@@ -9,6 +9,7 @@ tabs:
     repositories:
       example-project:
         path: /path/to/local/repository
+        # Optional override; otherwise discover GitHub.com from url or origin.
         github: OWNER/REPOSITORY
 #  Another Project:
 #    repositories:
@@ -20,7 +21,9 @@ tabs:
 #        url: git@github.com:OWNER/private-project.git
 display_name: ""
 timezone: America/Sao_Paulo
+# Collect issue and pull request data with authenticated GitHub CLI (make gh-login).
 github_enabled: true
+# Reserved for future blame analysis; unrelated to issues and PRs.
 ownership_enabled: false
 exclude_dirs: [node_modules, .git, dist, build, coverage, .next, .venv, venv, vendor, generated]
 exclude_files: [yarn.lock, package-lock.json, pnpm-lock.yaml]

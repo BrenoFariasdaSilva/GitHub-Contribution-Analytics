@@ -11,3 +11,11 @@ Setup copies an existing legacy `config/settings.yaml` to the root when the root
 Use `tabs: {Tab name: {repositories: {repo-name: {path: /local/path}}}}` to group sources. Each tab must have at least one repository. Repository names must be globally unique and each source must have exactly one `path` or `url`. The legacy top-level `repositories` format still works, but cannot be combined with `tabs`. Global options apply to every tab.
 
 `analyze --repo all` processes every configured repository, and `analyze --repo NAME` still works. `export --all` creates separate reports under `exports/tabs/` when tabs are configured. Tabs are displayed in case-insensitive alphabetical order, retaining YAML order for names that compare equally. The dashboard tab selector scopes all analytics and resets data-dependent filters on a switch.
+
+## GitHub issue and pull request analytics
+
+`github_enabled: true` (default) enables collection through the [GitHub CLI](https://cli.github.com/). `make` offers to install it when missing; `make gh-login` authenticates interactively. Set `github_enabled: false` to skip installation and collection and hide previously cached GitHub records. Set `AUTO_INSTALL_GH=0` to skip automatic installation or `GH_INSTALL_APPROVED=1` to approve the documented installer methods noninteractively.
+
+For each repository, the explicit `github: OWNER/REPOSITORY` mapping overrides the automatically discovered GitHub.com clone URL or local `origin`. Use the actual remote identifier for forks or repositories with SSH host aliases. No remote identity is guessed from folder names. `ownership_enabled` is independent of this feature.
+
+The Issues and Pull Requests pages use the selected tab, repositories, event dates and bot filter. Their GitHub author selector uses logins rather than Git commit identities. Counts distinguish unavailable data from zero, and partial collection is shown with per-repository coverage and snapshot timestamps. CLI exports are scoped to each tab.

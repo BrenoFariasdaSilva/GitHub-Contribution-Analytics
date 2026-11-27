@@ -77,7 +77,7 @@ tabs:
 
 Each named tab contains its own `repositories` mapping. Tabs appear above the dashboard in case-insensitive alphabetical order. Tabs with equal case-folded names retain their YAML order. Repository names must be unique across tabs; existing top-level `repositories` settings remain supported as a single dashboard without a tab selector. Do not mix both formats. Global settings such as `timezone` and `aliases` apply to every tab.
 
-HTTPS URLs may omit `.git`; `ssh://` and `file://` URLs are also accepted. The optional `github` field remains metadata and is never used as a clone source. Names, aliases, exclusions, timezone, bot patterns, `github_enabled`, and `ownership_enabled` retain their existing behavior. This local settings file is ignored by Git. Display-name precedence is runtime `--display-name`, nonempty `CONTRIBUTION_ANALYTICS_DISPLAY_NAME`, nonempty YAML `display_name`, Git origin, then the application directory. All calendar metrics use the validated `timezone` setting.
+HTTPS URLs may omit `.git`; `ssh://` and `file://` URLs are also accepted. The optional `github: OWNER/REPOSITORY` field selects the GitHub.com repository for issue and PR data and is never used as a clone source. If omitted, the collector recognizes GitHub.com URLs or the local `origin` remote automatically. Names, aliases, exclusions, timezone and bot patterns retain their existing behavior. `github_enabled: true` enables issue and PR collection (default); `false` skips setup and API calls. `ownership_enabled` is unrelated and remains a placeholder. This local settings file is ignored by Git. Display-name precedence is runtime `--display-name`, nonempty `CONTRIBUTION_ANALYTICS_DISPLAY_NAME`, nonempty YAML `display_name`, Git origin, then the application directory. All calendar metrics use the validated `timezone` setting.
 
 URL sources need no manual clone. The application creates full-history working clones under `data/repositories/` using a safe name and a source hash. It reuses them on later runs, fetches remote branches, and checks out the remote's current default branch in the **managed** working tree before measuring current LoC. `git log --all` still covers available branch and tag history. If refresh fails after a successful clone, analysis uses the last cached revision and prints a **stale cached data** warning; an uncached source cannot be analyzed offline. A damaged or mismatched cache is reported and left untouched for manual removal.
 
@@ -92,18 +92,23 @@ from contribution_analytics.metrics import summary
 
 - Python 3.12 or later
 - Git (the setup helper can offer to install it)
+- [GitHub CLI (`gh`)](https://cli.github.com/) for issue and pull request metrics; optional for Git-only analysis
 - GNU Make for `make` commands; Windows users can use a GNU Make distribution or the direct Python commands below
 - One or more configured local paths or remote URLs
 
 ## Install and run
 
-`make` (equivalent to `make run`) checks Git, offers installation if missing, creates a virtual environment, installs Python dependencies, resolves repositories, analyzes them, generates exports, then starts Streamlit:
+`make` (equivalent to `make run`) checks Git, offers installation if missing, creates a virtual environment, installs Python dependencies, checks/installs GitHub CLI when enabled, resolves repositories, analyzes Git and GitHub data, generates exports, then starts Streamlit:
 
 ```bash
 make
 ```
 
 Git setup is transparent: the helper prints the selected command and asks for approval before installing. Set `AUTO_INSTALL_GIT=0` to disable it, or set `GIT_INSTALL_APPROVED=1` after reviewing the proposed command for noninteractive use. `make check-git` only checks; `make ensure-git` and `make install-git` offer installation. Linux supports available `apt-get`, `dnf`, `yum`, `pacman`, or `zypper` (with `sudo` when needed). macOS prefers Homebrew and falls back to Apple's Command Line Tools dialog. Windows supports `winget`, Chocolatey, or Scoop; Chocolatey needs an administrator terminal. Installer failures and an unusable Git after installation are reported. On Windows, a terminal restart may be needed for PATH changes.
+
+For GitHub CLI, `make check-gh` checks the executable, `make install-gh` / `make ensure-gh` offer installation, and `make gh-login` opens the official interactive GitHub login flow. The normal `make` pipeline checks and offers to install `gh` when `github_enabled` is true. Setup reuses a working system or managed CLI instead of reinstalling it. On macOS it tries Homebrew or MacPorts; on Windows, winget, Chocolatey or Scoop; on Linux, apt, dnf, yum, pacman, zypper or apk; on FreeBSD, pkg. Package availability depends on enabled package repositories and permissions. If system installation is unavailable or fails, setup offers an official GitHub CLI release download for supported Linux, macOS and Windows architectures. It verifies the published SHA-256 checksum, tests the executable, and installs it under ignored `.tools/github-cli/`, without requiring administrator privileges. Both the setup helper and application recognize this executable, even when `gh` is not on the shell PATH.
+
+Every installation method is printed before approval. `GH_INSTALL_APPROVED=1` approves the displayed package-manager or official-release installation methods noninteractively; `AUTO_INSTALL_GH=0` disables automatic installation. If installation is declined or fails, the normal pipeline continues with Git-only data and reports why GitHub metrics are unavailable. Other platforms without a supported package or release require manual installation from [cli.github.com](https://cli.github.com/). Authentication is never started automatically; run `make gh-login` once, then `make` (or `make analyze` to refresh the data). See the [official GitHub CLI installation instructions](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) for Linux package repositories.
 
 Python 3.12+ and Make must already be installed for `make` or `make run`; the helper does not install them. On native Windows, install GNU Make separately and use the Python launcher (`py -3`), or override `PYTHON` when invoking Make. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses Python for copying configuration and cleaning tool caches.
 
@@ -114,6 +119,9 @@ python3 scripts/project_setup.py ensure-git
 python3 scripts/project_setup.py config
 python3 -m venv .venv
 .venv/bin/python -m pip install --no-user -r requirements.txt
+.venv/bin/python scripts/project_setup.py ensure-configured-gh
+# If GitHub data is enabled and not authenticated, run once:
+python3 scripts/project_setup.py gh-login
 .venv/bin/python main.py diagnostics
 .venv/bin/python main.py analyze --repo all
 .venv/bin/python main.py export --all
@@ -126,7 +134,7 @@ PNG export uses Plotly with Kaleido 1.x and requires a locally installed Google 
 
 ## Commands
 
-- `python main.py [--config PATH] analyze --repo all|CONFIGURED_NAME` — clone or refresh selected URL sources, then extract deduplicated history and current tracked-file LoC; partial runs retain cached analytics for unselected repositories.
+- `python main.py [--config PATH] analyze --repo all|CONFIGURED_NAME` — clone or refresh selected URL sources, then extract deduplicated history, current tracked-file LoC, and optional GitHub issue/PR snapshots; partial runs retain cached analytics for unselected repositories.
 - `python main.py export --all` — write CSV, JSON, and HTML reports under `exports/` (legacy configuration) or separate `exports/tabs/<tab-slug>-<hash>/` directories.
 - `python main.py diagnostics` — inspect local repositories and managed cache states without network access; add `--refresh` to clone or fetch remote sources and report refresh, offline, or authentication status.
 - `python main.py test` — run the test suite.
@@ -138,7 +146,9 @@ Pages cover repository activity, contributor insights, code evolution, commit pa
 
 Switch tabs using the selector above the dashboard. The active tab is stored in the browser URL, the selected section stays the same, and repository/contributor/date/bot filters reset to the new tab defaults. Every chart, data explorer, configuration metadata view, and download is scoped to the active tab. CLI analysis processes all configured tabs, and CLI exports are generated separately for each tab.
 
-Every chart has a high-resolution PNG download option. **Prepare all PNG assets (ZIP)** renders and packages the available local-data charts for the selected filters. Charts and PNGs use the active light or dark theme with the same explicit colors; repository colors and chart-specific scales remain intact.
+The **Issues** and **Pull Requests** pages display dated opening, latest closure, and PR merge events, activity by day, repository and GitHub author, current-state totals, per-repository coverage and filtered CSV/PNG downloads. They respect the active tab, selected repositories, local timezone, date range, and bot filter. Select GitHub authors separately: Git commit identities cannot reliably be mapped to GitHub logins. Current-state totals include all creation dates for the selected authors/repositories and are labeled separately.
+
+Every chart has a high-resolution PNG download option. **Prepare all PNG assets (ZIP)** renders and packages the available local-data charts for the selected filters (GitHub page charts have individual PNG downloads). Charts and PNGs use the active light or dark theme with the same explicit colors; repository colors and chart-specific scales remain intact.
 
 ## Metric definitions
 
@@ -153,19 +163,24 @@ Every chart has a high-resolution PNG download option. **Prepare all PNG assets 
 
 ## Privacy and GitHub API
 
-Local path sources are read-only. Managed URL clones may be fetched and checked out, but no remote is pushed or modified. Public repositories require no GitHub login. Private sources use your existing SSH keys, SSH agent, or Git credential helper; credentials in configured HTTPS URLs are rejected, and Git failure output does not echo URLs or credentials. Existing Git authentication and TLS/SSH verification remain in force. Generated data stays in this project, and local settings, caches, and generated CSV/JSON/HTML/PNG files are ignored. Git-only analysis works offline for local sources and previously cached remotes, with stale remote data explicitly reported. Public JSON metadata excludes absolute local repository paths, and report text is HTML-escaped.
+Local path sources are read-only. Managed URL clones may be fetched and checked out, but no remote is pushed or modified. Git history from public repositories requires no GitHub login; API analytics for public and private repositories use an authenticated GitHub CLI. Private sources use your existing SSH keys, SSH agent, or Git credential helper; credentials in configured HTTPS URLs are rejected, and Git failure output does not echo URLs or credentials. Existing Git authentication and TLS/SSH verification remain in force. Generated data stays in this project, and local settings, caches, and generated CSV/JSON/HTML/PNG files are ignored. Git-only analysis works offline for local sources and previously cached remotes, with stale remote data explicitly reported. Public JSON metadata excludes absolute local repository paths, and report text is HTML-escaped.
 
-Private-repository PR, issue, review, and lifecycle metrics require a valid GitHub CLI session:
+To enable GitHub.com issue and PR analytics, keep `github_enabled: true` and authenticate the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh auth login -h github.com
+make gh-login
+make
 ```
 
-If authentication or collection is unavailable, those metrics are shown as unavailable rather than as zero or inferred data.
+If `gh` is already on your system PATH, `gh auth status --hostname github.com` and `gh auth login --hostname github.com` also work. Existing `GH_TOKEN` / `GITHUB_TOKEN` environment authentication is supported by `gh`; never put credentials in `settings.yaml`. The account/token needs read access to the configured repositories, including Issues and Pull requests permissions for fine-grained tokens; organization SSO authorization may be necessary. No API writes, PR creation or issue updates occur.
+
+The collector uses `gh api --paginate` with `state=all` and `per_page=100` for repository issues and pulls, not the default limited search results. It excludes PR entries returned by the issues endpoint, deduplicates by repository-local number, and separates merged PRs from PRs closed without merging. A successful empty result is zero; failed requests, rate limits, missing auth and inaccessible or disabled endpoints are reported as unavailable, never as zero. Each endpoint is collected independently. The cache stores minimal fields (number, author login, bot flag, state and timestamps; no title/body/comments or credentials) and collection timestamps. Rerun `make analyze` to refresh; `make` also refreshes all configured repositories. A failed refresh does not retain stale counts for that endpoint. Partial analysis of a single repository preserves unselected repositories' cached snapshots and their timestamps.
+
+CLI CSV/JSON exports include `github_issues`, `github_pull_requests` and their `_events` and `_coverage` variants; HTML and `analysis_metadata.json` include snapshot totals and explicit coverage. Exports are scoped to each tab. GitHub event dates use the configured timezone; closures and merges are grouped by the original author's login, not the actor who closed or merged the item. Counts are per configured repository (configuring the same GitHub remote twice counts it twice). GitHub issue/PR metadata may be private: review generated files before sharing. GitHub.com is supported; other hosts are not inferred. `github_enabled: false` hides cached GitHub data and prevents API calls, while preserving Git-only analytics.
 
 ## Limitations
 
-History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. Branch lifetime, GitHub reviews, issues, PRs, and blame ownership are never inferred when their data is absent. Automatic Git installation depends on an available supported package manager and user approval; Python and Make are separate prerequisites.
+History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. GitHub lifecycle data comes from current issue/PR snapshots, not a full timeline: repeated reopen/close cycles, reviews, review networks, historical state and closing/merging actors are not collected. Branch lifetime and blame ownership remain unimplemented; unavailable data is never inferred. Automatic Git installation depends on an available supported package manager and user approval; Python and Make are separate prerequisites.
 
 ## Development verifications
 
