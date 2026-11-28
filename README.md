@@ -284,3 +284,16 @@ Historical names are preserved; renames are not retroactively collapsed into one
 
 Churn by Conventional Commit type groups additions, deletions, ordinary commit observations
 and churn share, including nonconventional messages. Message labels are not verified intent.
+
+### Optional GitHub correlations
+
+Enable `github_deep_enabled: true` (and `github_enabled`) and refresh. For merged PRs,
+collect size, exact merge SHA, first submitted review latency, review span and changes-requested
+review events. Review events are not revision rounds. Requests are read-only, but can be numerous.
+PRs are joined to mature first-parent line cohorts only by exact merge SHA; rebases, missing
+commits, zero introductions and incomplete follow-up can be unmatched. Report matched sample
+size and Spearman rank correlation, not a causal effect. Explicit Git-generated revert references
+are a lower-bound proxy, not all reverts. Bug issues are GitHub issues currently labelled `bug`,
+opened in the selected interval (not historical label events). Published release windows count
+ordinary `fix`-labelled commits in the next 30 days only when the full window is selected; windows
+can overlap and commit labels are not verified bugs. Coverage is reported separately.

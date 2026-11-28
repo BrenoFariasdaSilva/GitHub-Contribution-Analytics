@@ -1,0 +1,148 @@
+"""Optional GitHub enrichment and descriptive PR/rework associations."""
+from __future__ import annotations
+
+import json
+import subprocess
+from datetime import datetime, timezone
+
+import pandas as pd
+
+from contribution_analytics.github import api_pages, gh_run, timestamp
+from contribution_analytics.rework import epoch_bounds
+
+PR_COLUMNS = ["repo", "number", "merge_sha", "created_at", "merged_at", "additions", "deletions",
+              "first_review_hours", "review_span_hours", "change_requests", "review_state"]
+
+
+def api_object(endpoint: str) -> dict:
+    """Fetch one read-only object without exposing API stderr."""
+    result = gh_run("api", "--hostname", "github.com", "--method", "GET", endpoint)
+    if result.returncode:
+        raise RuntimeError("GitHub detail unavailable")
+    obj = json.loads(result.stdout)
+    if not isinstance(obj, dict):
+        raise ValueError("Expected GitHub object")
+    return obj
+
+
+def enrich_github(snapshot: dict, enabled: bool) -> dict:
+    """Collect optional PR details/reviews, issue labels and published releases independently."""
+    if not enabled:
+        return {"state": "disabled", "pulls": [], "bugs": [], "releases": [], "coverage": []}
+    identity = snapshot.get("repository")
+    if not identity:
+        return {"state": "unavailable", "pulls": [], "bugs": [], "releases": [], "coverage": []}
+    data = {"state": "available", "pulls": [], "bugs": [], "releases": [], "coverage": []}
+    errors = (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.TimeoutExpired)
+    for pr in snapshot["pulls"]["records"]:
+        if pr["state"] != "merged":
+            continue
+        number = pr["number"]
+        row = {"number": number, "created_at": pr["created_at"], "merged_at": pr["merged_at"],
+               "merge_sha": None, "additions": None, "deletions": None, "first_review_hours": None,
+               "review_span_hours": None, "change_requests": None, "review_state": "unavailable"}
+        try:
+            detail = api_object(f"repos/{identity}/pulls/{number}")
+            add, delete = detail["additions"], detail["deletions"]
+            if type(add) is not int or type(delete) is not int or min(add, delete) < 0:
+                raise ValueError("Invalid PR size")
+            row.update(merge_sha=detail.get("merge_commit_sha"), additions=add, deletions=delete)
+        except errors:
+            pass
+        try:
+            reviews = api_pages(f"repos/{identity}/pulls/{number}/reviews?per_page=100")
+            by_id = {r["id"]: r for r in reviews if r.get("submitted_at") and r.get("state") != "PENDING"}
+            merged = pd.Timestamp(row["merged_at"])
+            created = pd.Timestamp(row["created_at"])
+            submitted = [(pd.Timestamp(timestamp(r["submitted_at"], required=True)), r["state"])
+                         for r in by_id.values()]
+            submitted = [(t, s) for t, s in submitted if created <= t <= merged]
+            times = sorted(t for t, _ in submitted)
+            row.update(review_state="available", change_requests=sum(s == "CHANGES_REQUESTED" for _, s in submitted))
+            if times:
+                row.update(first_review_hours=(times[0] - created).total_seconds() / 3600,
+                           review_span_hours=(times[-1] - times[0]).total_seconds() / 3600)
+        except errors:
+            pass
+        data["pulls"].append(row)
+    expected = sum(r["state"] == "merged" for r in snapshot["pulls"]["records"])
+    for field, count in [("PR details", sum(r["additions"] is not None for r in data["pulls"])),
+                         ("PR reviews", sum(r["review_state"] == "available" for r in data["pulls"]))]:
+        state = "unavailable" if snapshot["pulls"]["state"] != "available" else (
+            "available" if count == expected else "partial" if count else "unavailable")
+        data["coverage"].append({"source": field, "state": state, "available": count, "expected": expected})
+    for source in ("bugs", "releases"):
+        try:
+            if source == "bugs":
+                rows = api_pages(f"repos/{identity}/issues?state=all&labels=bug&per_page=100")
+                data[source] = list({r["number"]: {"number": r["number"],
+                                    "created_at": timestamp(r["created_at"], required=True)}
+                                     for r in rows if "pull_request" not in r}.values())
+            else:
+                rows = api_pages(f"repos/{identity}/releases?per_page=100")
+                data[source] = list({r["id"]: {"tag": r["tag_name"],
+                                    "published_at": timestamp(r["published_at"], required=True)}
+                                     for r in rows if not r.get("draft") and r.get("published_at")}.values())
+            data["coverage"].append({"source": source, "state": "available"})
+        except errors:
+            data["coverage"].append({"source": source, "state": "unavailable"})
+    data["fetched_at"] = datetime.now(timezone.utc).isoformat()
+    return data
+
+
+def pr_correlations(metadata: list, repos: list[str], events: pd.DataFrame, cohorts: pd.DataFrame,
+                    provenance: pd.DataFrame, commits: pd.DataFrame, start, end, tz: str, days: int = 21):
+    """Join exact merge SHA to first-parent cohorts; missing associations and censored windows stay null."""
+    lower, upper = epoch_bounds(start, end, tz)
+    by_name = {item["name"]: item.get("github_deep", {}) for item in metadata}
+    rows, coverage, bugs, releases = [], [], [], []
+    for name in repos:
+        entry = by_name.get(name, {})
+        coverage.extend({"repo": name, **r} for r in entry.get("coverage", []) or [
+            {"source": "GitHub enrichment", "state": entry.get("state", "unavailable")}])
+        repo_commits = commits[commits.repo == name]
+        observed = provenance[(provenance.repo == name) & (provenance.state == "available")]
+        cutoff = min(upper - 1, int(observed.observed_at.iloc[0])) if not observed.empty else 0
+        for r in entry.get("pulls", []):
+            merged = int(pd.Timestamp(r["merged_at"]).timestamp())
+            if not lower <= merged < upper:
+                continue
+            row = {"repo": name, **r, "pr_churn": None, "introduced_lines": None,
+                   "rework_pct": None, "explicit_revert_observed": None}
+            if r["additions"] is not None:
+                row["pr_churn"] = r["additions"] + r["deletions"]
+            sha = r["merge_sha"]
+            introduced = cohorts[(cohorts.repo == name) & (cohorts.sha == sha)]
+            if not introduced.empty and int(introduced["at"].iloc[0]) + days * 86400 <= cutoff:
+                count = int(introduced.lines.sum())
+                removed = events[(events.repo == name) & (events.origin == sha)
+                                 & (events["at"] - events.origin_at <= days * 86400)]
+                row.update(introduced_lines=count, rework_pct=int(removed.lines.sum()) / count * 100 if count else None)
+            if sha and "reverts_sha" in repo_commits and sha in set(repo_commits.sha):
+                times = pd.to_datetime(repo_commits.committer_date, utc=True)
+                matches = ((repo_commits.reverts_sha == sha) & (times >= pd.Timestamp(r["merged_at"]))
+                           & (times < pd.Timestamp(upper, unit="s", tz="UTC")))
+                row["explicit_revert_observed"] = bool(matches.any())
+            rows.append(row)
+        states = {r["source"]: r["state"] for r in entry.get("coverage", [])}
+        bugs.append({"repo": name, "bug_issues_opened": sum(lower <= pd.Timestamp(r["created_at"]).timestamp() < upper
+                    for r in entry.get("bugs", [])) if states.get("bugs") == "available" else None})
+        for r in entry.get("releases", []):
+            published = pd.Timestamp(r["published_at"])
+            if not lower <= published.timestamp() < upper:
+                continue
+            times = pd.to_datetime(repo_commits.author_date, utc=True)
+            until = published + pd.Timedelta(days=30)
+            complete = until.timestamp() < upper and until <= pd.Timestamp.now(tz="UTC")
+            fixes = repo_commits[(repo_commits.commit_type == "fix") & ~repo_commits.is_merge.astype(bool)
+                                 & (times >= published) & (times < until)]
+            releases.append({"repo": name, **r, "fix_commits_30d": int(fixes.sha.nunique()) if complete else None})
+    columns = PR_COLUMNS + ["pr_churn", "introduced_lines", "rework_pct", "explicit_revert_observed"]
+    return pd.DataFrame(rows, columns=columns), pd.DataFrame(coverage), pd.DataFrame(bugs), pd.DataFrame(releases)
+
+
+def spearman_size_rework(prs: pd.DataFrame) -> dict:
+    """Report pairwise rank correlation only with at least three nonconstant matched PRs."""
+    pairs = prs[["pr_churn", "rework_pct"]].dropna()
+    valid = len(pairs) >= 3 and all(pairs[c].nunique() > 1 for c in pairs)
+    return {"matched_prs": len(pairs), "spearman_rho": float(pairs.rank().corr().iloc[0, 1]) if valid else None}

@@ -31,6 +31,7 @@ from contribution_analytics.charts import (
 from contribution_analytics.churn import churn_by_repository, churn_by_type, churn_metrics, concentration
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
+from contribution_analytics.correlation import pr_correlations, spearman_size_rework
 from contribution_analytics.git import load_data
 from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
 from contribution_analytics.hotspots import hotspots as churn_hotspots
@@ -685,6 +686,23 @@ elif page == "Churn & Rework":
     st.dataframe(classified, hide_index=True)
     st.download_button("Download commit-type churn CSV", classified.to_csv(index=False), "churn_by_type.csv")
     st.caption("Commit subjects are author-supplied labels, not verified classifications of engineering work.")
+    st.subheader("Pull request and issue correlations")
+    st.caption("Optional GitHub enrichment; repository/date scope only. Exact merge SHA joins; correlation is not "
+               "causation. Review events are not revision rounds. Enable github_deep_enabled and refresh.")
+    prs, deep_coverage, bugs, releases = pr_correlations(
+        metadata if CONFIG["github_deep_enabled"] and CONFIG["github_enabled"] else [], selected_repos,
+        events, cohorts, coverage, commits, dates[0], dates[1], TIMEZONE, window)
+    st.dataframe(deep_coverage, hide_index=True)
+    st.dataframe(pd.DataFrame([spearman_size_rework(prs)]), hide_index=True)
+    if not prs.dropna(subset=["pr_churn", "rework_pct"]).empty:
+        chart(px.scatter(prs, x="pr_churn", y="rework_pct", color="repo", hover_data=["number"]),
+              "PR size versus mature-cohort rework")
+    st.dataframe(prs, hide_index=True)
+    st.dataframe(bugs, hide_index=True)
+    st.dataframe(releases, hide_index=True)
+    for label, frame in [("PR correlation", prs), ("GitHub enrichment coverage", deep_coverage),
+                         ("Bug-labelled issues", bugs), ("Post-release fix commits", releases)]:
+        st.download_button("Download " + label + " CSV", frame.to_csv(index=False), label.lower() + ".csv")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")

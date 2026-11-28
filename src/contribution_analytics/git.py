@@ -169,6 +169,12 @@ def analyze_repo(
             "binary_files": binary,
             "files_changed": len(changed),
         }
+        item["reverts_sha"] = ""
+        if re.match(r"^revert(?:\b|:)", values[8], re.IGNORECASE):
+            message = run_git(repo, "show", "-s", "--format=%B", values[0])
+            reverted = re.search(r"(?m)^This reverts commit ([0-9a-f]{40,64})\.", message)
+            if reverted:
+                item["reverts_sha"] = reverted.group(1)
         commits.append(item)
         for row in changed:
             path = row["path"]
@@ -190,7 +196,7 @@ def analyze_repo(
     commit_columns = [
         "repo", "sha", "parents", "author_name", "author_email", "committer_name", "committer_email",
         "author_date", "committer_date", "message", "refs", "contributor", "is_bot", "is_merge", "commit_type",
-        "scope", "breaking", "additions", "deletions", "binary_files", "files_changed",
+        "scope", "breaking", "additions", "deletions", "binary_files", "files_changed", "reverts_sha",
     ]
     file_columns = ["repo", "sha", "author_date", "contributor", "path", "directory", "language", "is_merge",
                     "previous_path", "additions", "deletions", "is_binary"]

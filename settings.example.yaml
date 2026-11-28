@@ -33,3 +33,6 @@ aliases: {}
 
 # Optional first-parent line provenance (may be expensive on the first analysis).
 rework_enabled: false
+
+# Optional read-only PR details/reviews, bug-labelled issues and releases.
+github_deep_enabled: false

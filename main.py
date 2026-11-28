@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from contribution_analytics.branding import resolve_branding
 from contribution_analytics.config import config_path, load_config
+from contribution_analytics.correlation import enrich_github
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
 from contribution_analytics.github import collect_github, github_status
 from contribution_analytics.metrics import export_all
@@ -61,6 +62,7 @@ def analyze(args: argparse.Namespace) -> None:
         cache_key = hashlib.sha256(name.encode()).hexdigest()
         meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json")
         meta["github"] = collect_github(item, repository, config, status)
+        meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"])
         metadata.append(meta)
         for kind in ("issues", "pulls"):
             result = meta["github"][kind]
