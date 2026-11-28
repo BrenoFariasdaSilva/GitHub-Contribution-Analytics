@@ -50,3 +50,29 @@ def test_parallel_enrichment_matches_serial(monkeypatch):
         for coverage in result["coverage"]:
             coverage.pop("oldest_observation", None)
     assert serial == parallel
+
+
+def test_indexed_associations_respect_repository_and_window():
+    """Shared SHAs, immature cohorts, late removals and out-of-window reverts remain distinct."""
+    t = 1735689600
+    merged = "2025-01-01T00:00:00Z"
+    prs = [{"number": n, "created_at": merged, "merged_at": merged, "merge_sha": sha,
+            "additions": 5, "deletions": 1} for n, sha in [(1, "same"), (2, "immature"), (3, "missing")]]
+    metadata = []
+    for name, count in [("a", 10), ("b", 20)]:
+        metadata.append({"name": name, "github_deep": {"state": "available", "pulls": prs}, "rework": {
+            "state": "available", "observed_at": t + 40 * 86400,
+            "cohorts": [{"sha": "same", "at": t, "lines": count},
+                        {"sha": "immature", "at": t + 30 * 86400, "lines": 5}],
+            "events": [{"sha": "z", "at": t + offset * 86400, "origin": "same", "origin_at": t,
+                        "path": "a", "lines": 2} for offset in (1, 22)]}})
+    events, cohorts, coverage = provenance_data(metadata, ["a", "b"])
+    commits = pd.DataFrame([{"repo": name, "sha": sha, "reverts_sha": target, "committer_date": stamp}
+                            for name, sha, target, stamp in [
+                                ("a", "same", "", merged), ("a", "undo", "same", "2025-01-02T00:00:00Z"),
+                                ("b", "same", "", merged), ("b", "late", "same", "2025-03-01T00:00:00Z")]])
+    rows, _, _, _ = correlation.pr_correlations(metadata, ["a", "b"], events, cohorts, coverage, commits,
+                                                 date(2025, 1, 1), date(2025, 2, 1), "UTC")
+    assert rows[rows.number.eq(1)].rework_pct.tolist() == [20.0, 10.0]
+    assert rows[rows.number.eq(1)].explicit_revert_observed.tolist() == [True, False]
+    assert rows[rows.number.isin([2, 3])].rework_pct.isna().all()

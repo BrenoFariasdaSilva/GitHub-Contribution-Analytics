@@ -156,11 +156,24 @@ def pr_correlations(metadata: list, repos: list[str], events: pd.DataFrame, coho
     by_name = {item["name"]: item.get("github_deep", {}) for item in metadata}
     repo_meta = {item["name"]: item for item in metadata}
     rows, coverage, bugs, releases = [], [], [], []
+    # Each merge uses the same first-parent cohort/removal population. Index it once
+    # instead of scanning potentially large provenance tables for every pull request.
+    introduced_by_sha = {(name, sha): (int(group["at"].iloc[0]), int(group.lines.sum()))
+                         for (name, sha), group in cohorts.groupby(["repo", "sha"], sort=False)}
+    eligible_removals = events[events["at"] - events.origin_at <= days * 86400]
+    removed_by_sha = eligible_removals.groupby(["repo", "origin"], sort=False).lines.sum().to_dict()
+    upper_timestamp = pd.Timestamp(upper, unit="s", tz="UTC")
     for name in repos:
         entry = by_name.get(name, {})
         coverage.extend({"repo": name, **r} for r in entry.get("coverage", []) or [
             {"source": "GitHub enrichment", "state": entry.get("state", "unavailable")}])
         repo_commits = commits[commits.repo == name]
+        known_shas = set(repo_commits.sha)
+        reverted_at = {}
+        if "reverts_sha" in repo_commits and not repo_commits.empty:
+            times = pd.to_datetime(repo_commits.committer_date, utc=True)
+            valid_reverts = repo_commits.reverts_sha.notna() & (times < upper_timestamp)
+            reverted_at = times[valid_reverts].groupby(repo_commits.reverts_sha[valid_reverts]).max().to_dict()
         observed = provenance[(provenance.repo == name) & (provenance.state == "available")]
         cutoff = min(upper - 1, int(observed.observed_at.iloc[0])) if not observed.empty else 0
         for r in entry.get("pulls", []):
@@ -173,17 +186,13 @@ def pr_correlations(metadata: list, repos: list[str], events: pd.DataFrame, coho
             if r["additions"] is not None:
                 row["pr_churn"] = r["additions"] + r["deletions"]
             sha = r["merge_sha"]
-            introduced = cohorts[(cohorts.repo == name) & (cohorts.sha == sha)]
-            if not introduced.empty and int(introduced["at"].iloc[0]) + days * 86400 <= cutoff:
-                count = int(introduced.lines.sum())
-                removed = events[(events.repo == name) & (events.origin == sha)
-                                 & (events["at"] - events.origin_at <= days * 86400)]
-                row.update(introduced_lines=count, rework_pct=int(removed.lines.sum()) / count * 100 if count else None)
-            if sha and "reverts_sha" in repo_commits and sha in set(repo_commits.sha):
-                times = pd.to_datetime(repo_commits.committer_date, utc=True)
-                matches = ((repo_commits.reverts_sha == sha) & (times >= pd.Timestamp(r["merged_at"]))
-                           & (times < pd.Timestamp(upper, unit="s", tz="UTC")))
-                row["explicit_revert_observed"] = bool(matches.any())
+            introduced = introduced_by_sha.get((name, sha))
+            if introduced is not None and introduced[0] + days * 86400 <= cutoff:
+                count = introduced[1]
+                removed = int(removed_by_sha.get((name, sha), 0))
+                row.update(introduced_lines=count, rework_pct=removed / count * 100 if count else None)
+            if sha and "reverts_sha" in repo_commits and sha in known_shas:
+                row["explicit_revert_observed"] = bool(reverted_at.get(sha, pd.NaT) >= pd.Timestamp(r["merged_at"]))
             rows.append(row)
         states = {r["source"]: r["state"] for r in entry.get("coverage", [])}
         bugs.append({"repo": name, "bug_issues_opened": sum(lower <= pd.Timestamp(r["created_at"]).timestamp() < upper
