@@ -254,3 +254,7 @@ Refresh all repositories (`make analyze`) after upgrading the cache schema.
 
 Repository concentration reports each repository's share of churn, cumulative Pareto share,
 largest share and HHI (sum of squared shares on a 0–1 scale). Zero total churn is undefined.
+
+Project Comparison uses a separate shared date range and bot policy across configured tabs.
+Groups with missing or old-schema repository data show coverage rather than misleading zeros.
+Sidebar repository/contributor selections do not affect cross-tab comparisons.

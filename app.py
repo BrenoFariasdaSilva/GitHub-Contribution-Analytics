@@ -29,6 +29,7 @@ from contribution_analytics.charts import (
     style_chart,
 )
 from contribution_analytics.churn import churn_by_repository, churn_metrics, concentration
+from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import load_data
 from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
@@ -98,7 +99,8 @@ try:
     cache_version = tuple(
         (cache_dir / name).stat().st_mtime_ns for name in ("commits.csv", "files.csv", "loc.csv", "metadata.json")
     )
-    commits, file_changes, loc, metadata = scope_data(*data(cache_version), TABS[active_tab])
+    all_commits, all_files, all_loc, all_metadata = data(cache_version)
+    commits, file_changes, loc, metadata = scope_data(all_commits, all_files, all_loc, all_metadata, TABS[active_tab])
 except FileNotFoundError:
     st.error("No processed data. Run `python main.py analyze --repo all` first.")
     st.stop()
@@ -113,6 +115,7 @@ pages = [
     "Pull Requests",
     "Issues",
     "Repository Comparison",
+    "Project Comparison",
     "Languages",
     "Files and Modules",
     "Collaboration",
@@ -520,14 +523,14 @@ def render_github(kind: str) -> None:
         col.metric(label, totals[state])
 
 
-if not selected_repos:
+if not selected_repos and page != "Project Comparison":
     st.warning("No repositories selected. Choose at least one repository to view analytics.")
     st.stop()
 
 
 if filtered.empty and page not in {
     "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
-    "Churn & Rework"
+    "Churn & Rework", "Project Comparison"
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
@@ -817,6 +820,23 @@ elif page == "Code Ownership":
 elif page in {"Pull Requests", "Issues"}:
     st.title(page)
     render_github("pulls" if page == "Pull Requests" else "issues")
+elif page == "Project Comparison":
+    st.title("Project comparison")
+    st.caption("All repositories in chosen tabs; independent common dates and bot policy. Sidebar scope is ignored.")
+    chosen = st.multiselect("Project tabs", list(TABS), default=list(TABS), key="comparison_tabs")
+    today = pd.Timestamp.now(tz=TIMEZONE).date()
+    common = st.date_input("Common comparison period", (today - pd.Timedelta(days=29), today), key="comparison_dates")
+    humans = st.checkbox("Exclude bots in all projects", value=True, key="comparison_humans")
+    if len(common) != 2 or not chosen:
+        st.stop()
+    compared = compare_tabs({name: TABS[name] for name in chosen}, all_commits, all_loc, all_metadata,
+                            common[0], common[1], humans, TIMEZONE)
+    st.dataframe(compared, hide_index=True)
+    if "churn_per_kloc" in compared:
+        metric = st.selectbox("Comparison metric", ["churn_per_kloc", "churn_per_day", "churn", "hhi",
+                                                     "largest_share_pct", "unique_commits", "contributors"])
+        chart(px.bar(compared, x="tab", y=metric), "Project comparison — " + metric)
+    st.download_button("Download project comparison CSV", compared.to_csv(index=False), "project_comparison.csv")
 elif page == "Repository Comparison":
     st.title("Repository comparison")
     comparison = repository_comparison(filtered, filtered_loc, TIMEZONE)

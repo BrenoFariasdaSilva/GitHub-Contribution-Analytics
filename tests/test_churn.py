@@ -33,3 +33,15 @@ def test_concentration():
     assert ranked.repo.tolist() == ["a", "b"] and ranked.cumulative_share_pct.tolist() == [80, 100]
     assert abs(stats["hhi"] - 0.68) < 1e-9
     assert concentration(ranked.assign(churn=0))[1]["hhi"] is None
+
+
+def test_comparison_coverage():
+    """Incomplete groups are not presented as zero-activity projects."""
+    from contribution_analytics.comparison import compare_tabs
+
+    data = pd.DataFrame({"repo": ["a"], "sha": ["1"], "is_merge": [False], "is_bot": [False],
+                         "author_date": ["2025-01-01"], "contributor": ["x"], "additions": [10], "deletions": [5]})
+    loc = pd.DataFrame({"repo": ["a"], "physical_loc": [100]})
+    result = compare_tabs({"A": ["a"], "B": ["b"]}, data, loc, [{"name": "a", "churn_schema": 2}],
+                          date(2025, 1, 1), date(2025, 1, 2), True, "UTC")
+    assert result.churn.iloc[0] == 15 and pd.isna(result.churn.iloc[1])
