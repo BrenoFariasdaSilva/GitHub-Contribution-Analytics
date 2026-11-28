@@ -93,7 +93,7 @@ def install_packages(python: str) -> None:
 
 def launch_dashboard(python: str, started: float) -> None:
     """Relay Streamlit output and report startup time when its server announces a URL."""
-    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    env = dict(os.environ, PYTHONUNBUFFERED="1", CONTRIBUTION_ANALYTICS_STARTED=str(started))
     # Refresh the machine PATH after Windows package managers have installed a dependency.
     if os.name == "nt":
         from project_setup import refresh_windows_path
@@ -102,11 +102,11 @@ def launch_dashboard(python: str, started: float) -> None:
         env["PATH"] = os.environ["PATH"]
     command = (python, "-m", "streamlit", "run", "app.py")
     # Streamlit prints the URL only after its HTTP server starts. Do not count process lifetime.
+    launch_started = perf_counter()
     with subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace", bufsize=1) as process:
         assert process.stdout is not None
         announced = False
-        launch_started = perf_counter()
         try:
             for line in process.stdout:
                 print(line, end="", flush=True)
@@ -135,7 +135,10 @@ def main() -> None:
     started = perf_counter()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "run", "serve", "check-chrome", "ensure-chrome"])
+    parser.add_argument("--fresh", action="store_true", help="Bypass persisted collector caches during run")
     args = parser.parse_args()
+    if args.fresh and args.action != "run":
+        parser.error("--fresh applies to run only")
     if sys.version_info < (3, 12):
         raise SystemExit("Python 3.12+ is required. Install it from https://www.python.org/downloads/.")
     if args.action.endswith("chrome"):
@@ -147,6 +150,12 @@ def main() -> None:
     setup = str(ROOT / "scripts" / "project_setup.py")
     if args.action == "serve":
         python = str(ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+        if not Path(python).is_file():
+            raise RuntimeError("No virtual environment; run make install first.")
+        if not all((ROOT / "data" / "processed" / name).is_file() for name in
+                   ("commits.csv", "files.csv", "loc.csv", "metadata.json")):
+            raise RuntimeError("No complete processed cache; run make first.")
+        print("[Startup] Cache-only dashboard: no repository refresh or new exports.", flush=True)
         launch_dashboard(python, started)
         return
     with stage("Git check and configuration"):
@@ -161,7 +170,8 @@ def main() -> None:
         run(python, __file__, "ensure-chrome")
     if args.action == "run":
         with stage("repository analysis"):
-            run(python, setup, "run", python, "main.py", "analyze", "--repo", "all")
+            command = ("--fresh",) if args.fresh else ()
+            run(python, setup, "run", python, "main.py", "analyze", "--repo", "all", *command)
         with stage("report generation"):
             run(python, setup, "run", python, "main.py", "export", "--all")
         print("[Startup] Starting Streamlit server", flush=True)

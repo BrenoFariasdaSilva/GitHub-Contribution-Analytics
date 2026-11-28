@@ -37,3 +37,53 @@ def test_bootstrap_run_order(monkeypatch):
         i for i, c in enumerate(stages) if "main.py analyze" in c)
     assert "main.py export" in stages[-2]
     assert calls[-1] == ("venv-python", "launch")
+
+
+def test_fresh_pipeline_passes_cache_bypass(monkeypatch):
+    """An explicit refresh still installs, analyzes and exports, bypassing reusable data."""
+    import sys
+
+    calls = []
+    monkeypatch.setattr(sys, "argv", ["bootstrap.py", "run", "--fresh"])
+    monkeypatch.setattr(bootstrap, "venv_python", lambda: "venv-python")
+    monkeypatch.setattr(bootstrap, "install_packages", lambda _: None)
+    monkeypatch.setattr(bootstrap, "run", lambda *args: calls.append(args))
+    monkeypatch.setattr(bootstrap, "launch_dashboard", lambda *_: None)
+    bootstrap.main()
+    analyze = next(call for call in calls if "analyze" in call)
+    assert analyze[-1] == "--fresh"
+
+
+def test_launch_server_timing(monkeypatch, capsys):
+    """Readiness is recorded only on a real server announcement, not child process exit."""
+    import os
+    from time import perf_counter
+
+    class Child:
+        """A simulated child with the same lifecycle interface as Popen."""
+
+        stdout = iter(["Starting server\n", "  Local URL: http://localhost:8501\n"])
+
+        def __enter__(self):
+            """Enter simulated child context."""
+            return self
+
+        def __exit__(self, *args):
+            """Exit simulated child context."""
+            return False
+
+        def wait(self):
+            """Simulate normal server shutdown."""
+            return 0
+
+    def launch(*args, **kwargs):
+        """Verify the child receives command start time and unbuffered output."""
+        assert float(kwargs["env"]["CONTRIBUTION_ANALYTICS_STARTED"]) > 0
+        assert kwargs["env"]["PYTHONUNBUFFERED"] == "1"
+        return Child()
+
+    if os.name == "nt":
+        monkeypatch.syspath_prepend(str(bootstrap.ROOT / "scripts"))
+    monkeypatch.setattr(bootstrap.subprocess, "Popen", launch)
+    bootstrap.launch_dashboard("python", perf_counter())
+    assert "total command-to-server time:" in capsys.readouterr().out

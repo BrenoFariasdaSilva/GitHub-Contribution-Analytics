@@ -8,7 +8,7 @@ PYTHON ?= python3
 VENV_PYTHON := .venv/bin/python
 endif
 
-.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run serve export-cached diagnostics clean
+.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run refresh serve export-cached analyze-fresh diagnostics clean
 
 check-git:
 	$(PYTHON) scripts/project_setup.py check-git
@@ -43,6 +43,9 @@ install:
 analyze: install
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py analyze --repo all
 
+analyze-fresh: install
+	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py analyze --repo all --fresh
+
 export: analyze
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py export --all
 
@@ -54,6 +57,9 @@ lint: install
 
 run:
 	$(PYTHON) scripts/bootstrap.py run
+
+refresh:
+	$(PYTHON) scripts/bootstrap.py run --fresh
 
 # Explicit cache-only commands: no dependency installation, collection, or remote refresh.
 serve:

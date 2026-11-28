@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import math
+import os
 import re
 import sys
 from pathlib import Path
+from time import perf_counter
 
 import pandas as pd
 import plotly.express as px
@@ -1173,3 +1176,15 @@ def render_research_metrics() -> None:
 
 
 render_research_metrics()
+
+
+# Log the first successful Streamlit script completion separately from HTTP server readiness.
+# This measures server-side construction of the UI, not the browser's paint time.
+if not st.session_state.get("startup_timing_reported"):
+    try:
+        elapsed = perf_counter() - float(os.environ.get("CONTRIBUTION_ANALYTICS_STARTED", "nan"))
+        if math.isfinite(elapsed) and elapsed >= 0:
+            print(f"[Startup] First dashboard page script completed in {elapsed:.1f}s from command start", flush=True)
+    except ValueError:
+        pass
+    st.session_state["startup_timing_reported"] = True
