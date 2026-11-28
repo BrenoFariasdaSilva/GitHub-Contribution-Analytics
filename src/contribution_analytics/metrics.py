@@ -54,6 +54,8 @@ def commit_daily(commits: pd.DataFrame, timezone: str = "UTC") -> pd.DataFrame:
     if commits.empty:
         return pd.DataFrame(columns=["date", "commits", "additions", "deletions", "churn"])
     data = commits.assign(date=pd.to_datetime(commits.author_date, utc=True).dt.tz_convert(timezone).dt.date)
+    if "is_merge" in data:
+        data.loc[data.is_merge.astype(bool), ["additions", "deletions"]] = 0
     return (
         data.groupby("date", as_index=False)
         .agg(commits=("sha", "nunique"), additions=("additions", "sum"), deletions=("deletions", "sum"))
@@ -124,7 +126,7 @@ def summary(commits: pd.DataFrame, files: pd.DataFrame, loc: pd.DataFrame, timez
         "additions": int(ordinary.additions.sum()) if not ordinary.empty else 0,
         "deletions": int(ordinary.deletions.sum()) if not ordinary.empty else 0,
         "churn": int(ordinary.additions.sum() + ordinary.deletions.sum()) if not ordinary.empty else 0,
-        "files": int(loc.path.nunique()) if not loc.empty else 0,
+        "files": int(loc.drop_duplicates(["repo", "path"]).shape[0]) if not loc.empty and "repo" in loc else 0,
         "loc": int(loc.physical_loc.sum()) if not loc.empty else 0,
         "languages": int(loc.language.nunique()) if not loc.empty else 0,
         "first_commit": str(authored.min().date()) if authored is not None else "Unavailable",

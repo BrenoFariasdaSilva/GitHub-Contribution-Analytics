@@ -33,6 +33,8 @@ def activity_by_period(commits: pd.DataFrame, timezone: str, frequency: str = "D
     if commits.empty:
         return pd.DataFrame(columns=columns)
     data = commits.copy()
+    if "is_merge" in data:
+        data.loc[data.is_merge.astype(bool), ["additions", "deletions"]] = 0
     data["period"] = localized_timestamps(data, timezone).dt.tz_localize(None).dt.to_period(frequency).astype(str)
     return (
         data.groupby("period", as_index=False)

@@ -241,3 +241,13 @@ We thank the following people who contributed to this project:
 ### Apache License 2.0
 
 This project is licensed under the [Apache License 2.0](LICENSE). This license permits use, modification, distribution, and sublicense of the code for both private and commercial purposes, provided that the original copyright notice and a disclaimer of warranty are included in all copies or substantial portions of the software. It also requires a clear attribution back to the original author(s) of the repository. For more details, see the [LICENSE](LICENSE) file in this repository.
+
+### Churn & Rework: normalized churn
+
+The Churn & Rework page reports additions, deletions, net growth, ordinary-commit churn,
+churn per repository/commit observation, calendar day, active day, contributor and 1,000 current
+physical lines, relative churn and deletion ratio. Undefined denominators are unavailable, not zero.
+Historical churn divided by current tracked LoC is a proxy, not historical codebase size.
+Ordinary churn excludes merges; repository observations intentionally count shared SHAs in each repository.
+File exclusions are applied to numstat, including both sides of renames (cross-boundary renames are omitted).
+Refresh all repositories (`make analyze`) after upgrading the cache schema.

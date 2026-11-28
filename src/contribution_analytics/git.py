@@ -97,6 +97,29 @@ def parse_numstat(lines: list[str]) -> tuple[int, int, int, list[str]]:
     return added, deleted, binary, files
 
 
+def numstat_records(body: str, config: dict[str, Any]) -> list[dict[str, Any]]:
+    """Parse NUL-delimited numstat, including rename pairs and configured exclusions."""
+    tokens = iter(body.removeprefix("\n").split("\0"))
+    rows = []
+    for token in tokens:
+        if not token.strip():
+            continue
+        parts = token.split("\t", 2)
+        if len(parts) != 3:
+            continue
+        added, deleted, path = parts
+        old_path = path
+        if not path:
+            old_path, path = next(tokens), next(tokens)
+        if excluded(path, config) or excluded(old_path, config):
+            continue
+        binary = added == "-" or deleted == "-"
+        rows.append({"path": path, "previous_path": old_path if old_path != path else "",
+                     "additions": 0 if binary else int(added), "deletions": 0 if binary else int(deleted),
+                     "is_binary": binary})
+    return rows
+
+
 def analyze_repo(
     name: str, repo: Path, config: dict[str, Any], ref: str = "--all"
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
@@ -104,7 +127,8 @@ def analyze_repo(
     if not (repo / ".git").exists():
         raise ValueError(f"Not a Git repository: {repo}")
     fmt = FIELD.join(["%H", "%P", "%an", "%ae", "%cn", "%ce", "%aI", "%cI", "%s", "%D"])
-    raw = run_git(repo, "log", ref, "--date=iso-strict", f"--format={RECORD}{fmt}", "--numstat", "-z")
+    raw = run_git(repo, "log", ref, "--date=iso-strict", f"--format={RECORD}{fmt}",
+                  "--no-diff-merges", "-M", "--numstat", "-z")
     chunks = [chunk for chunk in raw.split(RECORD) if chunk.strip()]
     commits: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
@@ -115,8 +139,10 @@ def analyze_repo(
         if len(values) != 10 or values[0] in seen:
             continue
         seen.add(values[0])
-        stat_lines = body[0].replace("\x00", "\n").splitlines() if body else []
-        added, deleted, binary, changed = parse_numstat(stat_lines)
+        changed = numstat_records(body[0], config) if body else []
+        added = sum(row["additions"] for row in changed)
+        deleted = sum(row["deletions"] for row in changed)
+        binary = sum(row["is_binary"] for row in changed)
         match = CONVENTIONAL.match(values[8])
         author = canonical(values[2], values[3], config["aliases"])
         is_bot = any(token.lower() in f"{values[2]} {values[3]}".lower() for token in config["bot_patterns"])
@@ -144,20 +170,11 @@ def analyze_repo(
             "files_changed": len(changed),
         }
         commits.append(item)
-        for path in changed:
-            if not excluded(path, config):
-                files.append(
-                    {
-                        "repo": name,
-                        "sha": values[0],
-                        "author_date": values[6],
-                        "contributor": author,
-                        "path": path,
-                        "directory": str(Path(path).parent),
-                        "language": classify_language(path),
-                        "is_merge": item["is_merge"],
-                    }
-                )
+        for row in changed:
+            path = row["path"]
+            files.append({**row, "repo": name, "sha": values[0], "author_date": values[6],
+                          "contributor": author, "directory": str(Path(path).parent),
+                          "language": classify_language(path), "is_merge": item["is_merge"]})
     refs = run_git(
         repo, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes", "refs/tags"
     ).splitlines()
@@ -167,6 +184,7 @@ def analyze_repo(
         "default_ref": default_ref(repo),
         "refs": refs,
         "is_shallow": run_git(repo, "rev-parse", "--is-shallow-repository").strip() == "true",
+        "churn_schema": 2,
         "analyzed_at": datetime.now().astimezone().isoformat(),
     }
     commit_columns = [
@@ -174,7 +192,8 @@ def analyze_repo(
         "author_date", "committer_date", "message", "refs", "contributor", "is_bot", "is_merge", "commit_type",
         "scope", "breaking", "additions", "deletions", "binary_files", "files_changed",
     ]
-    file_columns = ["repo", "sha", "author_date", "contributor", "path", "directory", "language", "is_merge"]
+    file_columns = ["repo", "sha", "author_date", "contributor", "path", "directory", "language", "is_merge",
+                    "previous_path", "additions", "deletions", "is_binary"]
     return pd.DataFrame(commits, columns=commit_columns), pd.DataFrame(files, columns=file_columns), meta
 
 

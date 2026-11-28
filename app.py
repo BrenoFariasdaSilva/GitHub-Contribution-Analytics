@@ -28,6 +28,7 @@ from contribution_analytics.charts import (
     png_bytes,
     style_chart,
 )
+from contribution_analytics.churn import churn_by_repository, churn_metrics
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import load_data
 from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
@@ -122,6 +123,7 @@ pages = [
     "Repository Activity",
     "Contributor Insights",
     "Code Evolution",
+    "Churn & Rework",
     "Commit Patterns",
 ]
 available_repos = sorted(TABS[active_tab], key=str.casefold)
@@ -524,7 +526,8 @@ if not selected_repos:
 
 
 if filtered.empty and page not in {
-    "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports"
+    "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
+    "Churn & Rework"
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
@@ -614,6 +617,21 @@ elif page == "Contributor Insights":
     )
     chart(px.area(monthly, x="month", y="commits", color="contributor"), "Contributor activity over time")
     st.dataframe(ranking.sort_values("commits", ascending=False), width="stretch", hide_index=True)
+elif page == "Churn & Rework":
+    st.title("Churn & Rework")
+    st.caption("Ordinary commit observations per repository; authored date; current physical LoC denominator.")
+    if set(selected_repos) - {item["name"] for item in metadata if item.get("churn_schema") == 2}:
+        st.warning("Refresh all repositories with make analyze to use exclusion-aware churn.")
+        st.stop()
+    if not selected_repos:
+        st.info("Select repositories to analyze.")
+        st.stop()
+    normalized = churn_metrics(filtered, filtered_loc, dates[0], dates[1], TIMEZONE)
+    st.dataframe(pd.DataFrame([normalized]), hide_index=True)
+    repo_churn = churn_by_repository(filtered, filtered_loc, selected_repos, dates[0], dates[1], TIMEZONE)
+    chart(px.bar(repo_churn, x="repo", y="churn_per_kloc"), "Churn per 1,000 current lines")
+    st.dataframe(repo_churn, hide_index=True)
+    st.download_button("Download normalized churn CSV", repo_churn.to_csv(index=False), "normalized_churn.csv")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")
