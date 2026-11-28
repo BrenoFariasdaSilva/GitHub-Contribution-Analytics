@@ -5,12 +5,14 @@ import hashlib
 import json
 import subprocess
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
 
 import pandas as pd
 
+from contribution_analytics.blob_reader import BlobReader, text_lines
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import default_ref, excluded, run_git
 
@@ -24,13 +26,7 @@ def blob_lines(repo: Path, oid: str, mode: str) -> list[bytes]:
     if not mode.startswith("100"):
         return []
     raw = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid], capture_output=True, check=True).stdout
-    if b"\0" in raw:
-        return []
-    try:
-        raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return []
-    return raw.splitlines(keepends=True)
+    return text_lines(raw)
 
 
 def changed_blobs(repo: Path, sha: str, parent: str | None):
@@ -47,7 +43,8 @@ def changed_blobs(repo: Path, sha: str, parent: str | None):
         yield old_mode, new_mode, old_oid, new_oid, old_path, new_path
 
 
-def collect_rework(repo: Path, config: dict, cache: Path) -> dict:
+def collect_rework(repo: Path, config: dict, cache: Path,
+                   *, progress: Callable[[str], None] | None = None) -> dict:
     """Incrementally replay first-parent text transitions; rebuild after history/config changes."""
     if not config.get("rework_enabled", False):
         return {"state": "disabled", "reason": "Enable rework_enabled and refresh analysis."}
@@ -70,37 +67,44 @@ def collect_rework(repo: Path, config: dict, cache: Path) -> dict:
             pass
         parent = state["head"]
         offset = next((i + 1 for i, h in enumerate(history) if h[0] == parent), 0)
-        for sha, stamp in history[offset:]:
-            stamp = int(stamp)
-            if parent and stamp < state["dates"][parent]:
-                raise ValueError("Nonmonotonic first-parent committer timestamps")
-            state["dates"][sha] = stamp
-            added = 0
-            for om, nm, oo, no, old_path, new_path in changed_blobs(repo, sha, parent):
-                before = [] if excluded(old_path, config) else blob_lines(repo, oo, om)
-                after = [] if excluded(new_path, config) else blob_lines(repo, no, nm)
-                origins = state["paths"].pop(old_path, [])
-                if len(before) != len(origins):
-                    raise ValueError("Line provenance does not match parent blob")
-                new_origins = []
-                removed = Counter()
-                for tag, i, j, k, last in SequenceMatcher(None, before, after, autojunk=False).get_opcodes():
-                    if tag == "equal":
-                        new_origins.extend(origins[i:j])
-                    else:
-                        removed.update(origins[i:j])
-                        new_origins.extend([sha] * (last - k))
-                        added += last - k
-                if after:
-                    state["paths"][new_path] = new_origins
-                for origin, count in removed.items():
-                    state["events"].append({"sha": sha, "at": stamp, "origin": origin,
-                                            "origin_at": state["dates"][origin], "path": old_path, "lines": count})
-            if added:
-                state["cohorts"].append({"sha": sha, "at": stamp, "lines": added})
-            parent = sha
-            state["head"] = sha
-            state["sizes"].append({"sha": sha, "at": stamp, "loc": sum(map(len, state["paths"].values()))})
+        if progress:
+            progress(f"{offset}/{len(history)} first-parent commits cached; {len(history) - offset} to replay")
+        with BlobReader(repo) as reader:
+            for index, (sha, stamp) in enumerate(history[offset:], offset + 1):
+                if progress and (index == offset + 1 or index % 25 == 0):
+                    progress(f"first-parent commit {index}/{len(history)} ({sha[:12]})")
+                stamp = int(stamp)
+                if parent and stamp < state["dates"][parent]:
+                    raise ValueError("Nonmonotonic first-parent committer timestamps")
+                state["dates"][sha] = stamp
+                added = 0
+                for om, nm, oo, no, old_path, new_path in changed_blobs(repo, sha, parent):
+                    before = [] if excluded(old_path, config) else reader.lines(oo, om)
+                    after = [] if excluded(new_path, config) else reader.lines(no, nm)
+                    origins = state["paths"].pop(old_path, [])
+                    if len(before) != len(origins):
+                        raise ValueError("Line provenance does not match parent blob")
+                    new_origins = []
+                    removed = Counter()
+                    opcodes = [("equal", 0, len(before), 0, len(after))] if before == after else (
+                        SequenceMatcher(None, before, after, autojunk=False).get_opcodes())
+                    for tag, i, j, k, last in opcodes:
+                        if tag == "equal":
+                            new_origins.extend(origins[i:j])
+                        else:
+                            removed.update(origins[i:j])
+                            new_origins.extend([sha] * (last - k))
+                            added += last - k
+                    if after:
+                        state["paths"][new_path] = new_origins
+                    for origin, count in removed.items():
+                        state["events"].append({"sha": sha, "at": stamp, "origin": origin,
+                                                "origin_at": state["dates"][origin], "path": old_path, "lines": count})
+                if added:
+                    state["cohorts"].append({"sha": sha, "at": stamp, "lines": added})
+                parent = sha
+                state["head"] = sha
+                state["sizes"].append({"sha": sha, "at": stamp, "loc": sum(map(len, state["paths"].values()))})
         observed = int(datetime.now(timezone.utc).timestamp())
         if history and int(history[-1][1]) > observed:
             raise ValueError("Future-dated first-parent history")

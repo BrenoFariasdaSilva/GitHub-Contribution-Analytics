@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import ast
 import subprocess
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
+from contribution_analytics.blob_reader import BlobReader
 from contribution_analytics.git import default_ref, excluded, run_git
 from contribution_analytics.ownership import tracked_blobs
 
@@ -48,26 +50,28 @@ def python_complexity(text: str) -> list[dict]:
     return rows
 
 
-def collect_quality(repo: Path, config: dict) -> dict:
+def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None] | None = None) -> dict:
     """Read committed Python blobs, record coverage, and store only derived observations."""
     if not config.get("code_quality_enabled", False):
         return {"state": "disabled", "reason": "Enable code_quality_enabled."}
     try:
         head = run_git(repo, "rev-parse", default_ref(repo)).strip()
         rows, parsed, failed, unsupported = [], 0, 0, 0
-        for _, oid, path in tracked_blobs(repo, head):
-            if excluded(path, config):
-                continue
-            if Path(path).suffix.lower() != ".py":
-                unsupported += 1
-                continue
-            try:
-                content = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid],
-                                         capture_output=True, check=True).stdout
-                rows.extend({"path": path, **row} for row in python_complexity(content.decode("utf-8")))
-                parsed += 1
-            except (SyntaxError, UnicodeError, ValueError, RuntimeError, OSError, subprocess.SubprocessError):
-                failed += 1
+        with BlobReader(repo) as reader:
+            for index, (_, oid, path) in enumerate(tracked_blobs(repo, head), 1):
+                if progress and (index == 1 or index % 100 == 0):
+                    progress(f"Python quality: scanned {index} tracked blobs")
+                if excluded(path, config):
+                    continue
+                if Path(path).suffix.lower() != ".py":
+                    unsupported += 1
+                    continue
+                try:
+                    content = reader.read(oid)
+                    rows.extend({"path": path, **row} for row in python_complexity(content.decode("utf-8")))
+                    parsed += 1
+                except (SyntaxError, UnicodeError, ValueError, RuntimeError, OSError, subprocess.SubprocessError):
+                    failed += 1
         state = "partial" if failed and parsed else "unavailable" if failed else "available"
         return {"state": state, "head": head, "records": rows, "parsed_files": parsed, "failed_files": failed,
                 "unsupported_files": unsupported, "fetched_at": datetime.now(timezone.utc).isoformat(),

@@ -5,14 +5,15 @@ import hashlib
 import json
 import subprocess
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
+from contribution_analytics.blob_reader import BlobReader
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import canonical, default_ref, excluded, run_git
-from contribution_analytics.rework import blob_lines
 
 
 def tracked_blobs(repo: Path, head: str):
@@ -39,7 +40,8 @@ def blame_counts(repo: Path, head: str, path: str, aliases: dict) -> Counter:
     return counts
 
 
-def collect_ownership(repo: Path, config: dict, cache: Path) -> dict:
+def collect_ownership(repo: Path, config: dict, cache: Path,
+                      *, progress: Callable[[str], None] | None = None) -> dict:
     """Cache committed attribution by repository, resolved head and relevant settings."""
     if not config.get("ownership_enabled", False):
         return {"state": "disabled", "reason": "Enable ownership_enabled."}
@@ -53,23 +55,28 @@ def collect_ownership(repo: Path, config: dict, cache: Path) -> dict:
         try:
             saved = json.loads(cache.read_text(encoding="utf-8"))
             if saved.get("signature") == signature and saved.get("state") == "available":
+                if progress:
+                    progress("using cached blame attribution for unchanged head and settings")
                 return saved
         except (OSError, ValueError):
             pass
         rows, failures = [], 0
-        for mode, oid, path in tracked_blobs(repo, head):
-            if excluded(path, config):
-                continue
-            try:
-                lines = blob_lines(repo, oid, mode)
-                if not lines:
+        with BlobReader(repo) as reader:
+            for index, (mode, oid, path) in enumerate(tracked_blobs(repo, head), 1):
+                if progress and (index == 1 or index % 100 == 0):
+                    progress(f"blame: scanned {index} tracked blobs")
+                if excluded(path, config):
                     continue
-                counts = blame_counts(repo, head, path, config["aliases"])
-                if sum(counts.values()) != len(lines):
-                    raise ValueError("Blame coverage mismatch")
-                rows.extend({"path": path, "contributor": name, "lines": count} for name, count in counts.items())
-            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
-                failures += 1
+                try:
+                    lines = reader.lines(oid, mode)
+                    if not lines:
+                        continue
+                    counts = blame_counts(repo, head, path, config["aliases"])
+                    if sum(counts.values()) != len(lines):
+                        raise ValueError("Blame coverage mismatch")
+                    rows.extend({"path": path, "contributor": name, "lines": count} for name, count in counts.items())
+                except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
+                    failures += 1
         state = "partial" if rows and failures else "unavailable" if failures else "available"
         result = {"signature": signature, "state": state, "head": head, "records": rows, "failed_files": failures,
                   "fetched_at": datetime.now(timezone.utc).isoformat(), "reason": f"{failures} files failed."}
