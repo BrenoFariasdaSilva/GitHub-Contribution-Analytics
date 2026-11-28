@@ -251,3 +251,6 @@ Historical churn divided by current tracked LoC is a proxy, not historical codeb
 Ordinary churn excludes merges; repository observations intentionally count shared SHAs in each repository.
 File exclusions are applied to numstat, including both sides of renames (cross-boundary renames are omitted).
 Refresh all repositories (`make analyze`) after upgrading the cache schema.
+
+Repository concentration reports each repository's share of churn, cumulative Pareto share,
+largest share and HHI (sum of squared shares on a 0–1 scale). Zero total churn is undefined.

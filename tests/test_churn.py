@@ -23,3 +23,13 @@ def test_numstat_renames_and_exclusions():
     rows = numstat_records("\n2\t1\t\0old.py\0new.py\0" "7\t0\tyarn.lock\0-\t-\timg.png\0",
                            {"exclude_files": ["yarn.lock"], "exclude_dirs": []})
     assert [(r["path"], r["additions"], r["is_binary"]) for r in rows] == [("new.py", 2, False), ("img.png", 0, True)]
+
+
+def test_concentration():
+    """The Pareto ranking and HHI reflect shares and leave zero totals undefined."""
+    from contribution_analytics.churn import concentration
+
+    ranked, stats = concentration(pd.DataFrame({"repo": ["b", "a"], "churn": [20, 80]}))
+    assert ranked.repo.tolist() == ["a", "b"] and ranked.cumulative_share_pct.tolist() == [80, 100]
+    assert abs(stats["hhi"] - 0.68) < 1e-9
+    assert concentration(ranked.assign(churn=0))[1]["hhi"] is None

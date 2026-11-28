@@ -28,7 +28,7 @@ from contribution_analytics.charts import (
     png_bytes,
     style_chart,
 )
-from contribution_analytics.churn import churn_by_repository, churn_metrics
+from contribution_analytics.churn import churn_by_repository, churn_metrics, concentration
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import load_data
 from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
@@ -632,6 +632,15 @@ elif page == "Churn & Rework":
     chart(px.bar(repo_churn, x="repo", y="churn_per_kloc"), "Churn per 1,000 current lines")
     st.dataframe(repo_churn, hide_index=True)
     st.download_button("Download normalized churn CSV", repo_churn.to_csv(index=False), "normalized_churn.csv")
+    st.subheader("Repository churn concentration")
+    ranked, concentration_stats = concentration(repo_churn)
+    st.dataframe(pd.DataFrame([concentration_stats]), hide_index=True)
+    if ranked.churn.sum():
+        chart(px.pie(ranked, names="repo", values="churn"), "Repository churn shares")
+        chart(px.line(ranked, x="repo", y="cumulative_share_pct", markers=True), "Churn Pareto cumulative share")
+    st.dataframe(ranked[["repo", "churn", "churn_share_pct", "cumulative_share_pct"]], hide_index=True)
+    st.download_button("Download churn concentration CSV", ranked.to_csv(index=False), "churn_concentration.csv")
+    st.caption("HHI ranges from 1/n (equal shares) to 1 (one repository). Concentration is not a quality score.")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")

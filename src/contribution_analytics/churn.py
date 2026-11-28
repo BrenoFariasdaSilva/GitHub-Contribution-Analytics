@@ -45,3 +45,13 @@ def churn_by_repository(commits: pd.DataFrame, loc: pd.DataFrame, names: list[st
     rows = [{"repo": name, **churn_metrics(commits[commits.repo == name], loc[loc.repo == name], start, end, tz)}
             for name in names]
     return pd.DataFrame(rows)
+
+
+def concentration(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Return descending repository shares, Pareto cumulative share and HHI on [0, 1]."""
+    ranked = rows.sort_values(["churn", "repo"], ascending=[False, True]).copy()
+    total = ranked.churn.sum()
+    ranked["churn_share_pct"] = ranked.churn / total * 100 if total else float("nan")
+    ranked["cumulative_share_pct"] = ranked.churn_share_pct.cumsum()
+    return ranked, {"largest_share_pct": float(ranked.churn_share_pct.max()) if total else None,
+                    "hhi": float((ranked.churn_share_pct / 100).pow(2).sum()) if total else None}
