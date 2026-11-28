@@ -49,3 +49,6 @@ github_actions_enabled: false
 
 # Optional Python AST complexity and documentation coverage on the default ref.
 code_quality_enabled: false
+
+# Concurrent deep GitHub PR requests (1–4). Use 1 if rate limited. No cached API results are reused.
+github_workers: 1

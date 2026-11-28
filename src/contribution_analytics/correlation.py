@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -25,7 +27,51 @@ def api_object(endpoint: str) -> dict:
     return obj
 
 
-def enrich_github(snapshot: dict, enabled: bool) -> dict:
+API_ERRORS = (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.TimeoutExpired)
+
+
+def collect_pr(identity: str, pr: dict) -> dict:
+    """Fetch a merged PR and its complete review pages without changing metric semantics."""
+    number = pr["number"]
+    row = {"number": number, "created_at": pr["created_at"], "merged_at": pr["merged_at"],
+           "merge_sha": None, "additions": None, "deletions": None, "first_review_hours": None,
+           "review_span_hours": None, "change_requests": None, "review_state": "unavailable"}
+    try:
+        detail = api_object(f"repos/{identity}/pulls/{number}")
+        add, delete = detail["additions"], detail["deletions"]
+        if type(add) is not int or type(delete) is not int or min(add, delete) < 0:
+            raise ValueError("Invalid PR size")
+        row.update(merge_sha=detail.get("merge_commit_sha"), additions=add, deletions=delete)
+    except API_ERRORS:
+        pass
+    try:
+        reviews = api_pages(f"repos/{identity}/pulls/{number}/reviews?per_page=100")
+        by_id = {r["id"]: r for r in reviews if r.get("submitted_at") and r.get("state") != "PENDING"}
+        merged = pd.Timestamp(row["merged_at"])
+        created = pd.Timestamp(row["created_at"])
+        submitted = [(pd.Timestamp(timestamp(r["submitted_at"], required=True)), r["state"])
+                     for r in by_id.values()]
+        submitted = [(t, s) for t, s in submitted if created <= t <= merged]
+        times = sorted(t for t, _ in submitted)
+        approved = sorted(t for t, status in submitted if status == "APPROVED")
+        reviewers = {r.get("user", {}).get("login") for r in by_id.values() if r.get("user")
+                     and created <= pd.Timestamp(r["submitted_at"]) <= merged}
+        row["reviewer_count"] = len([r for r in reviewers if isinstance(r, str) and r])
+        row["reviewer_logins"] = sorted(r for r in reviewers if isinstance(r, str) and r)
+        if approved:
+            row["first_approval_hours"] = (approved[0] - created).total_seconds() / 3600
+            row["last_approval_to_merge"] = (merged - approved[-1]).total_seconds() / 3600
+        row.update(review_state="available", change_requests=sum(s == "CHANGES_REQUESTED" for _, s in submitted))
+        if times:
+            row.update(first_review_hours=(times[0] - created).total_seconds() / 3600,
+                       review_span_hours=(times[-1] - times[0]).total_seconds() / 3600)
+    except API_ERRORS:
+        pass
+    return row
+
+
+def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
+                  progress: Callable[[str], None] | None = None) -> dict:
     """Collect optional PR details/reviews, issue labels and published releases independently."""
     if not enabled:
         return {"state": "disabled", "pulls": [], "bugs": [], "releases": [], "coverage": []}
@@ -33,53 +79,33 @@ def enrich_github(snapshot: dict, enabled: bool) -> dict:
     if not identity:
         return {"state": "unavailable", "pulls": [], "bugs": [], "releases": [], "coverage": []}
     data = {"state": "available", "pulls": [], "bugs": [], "releases": [], "coverage": []}
-    errors = (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.TimeoutExpired)
-    for pr in snapshot["pulls"]["records"]:
-        if pr["state"] != "merged":
-            continue
-        number = pr["number"]
-        row = {"number": number, "created_at": pr["created_at"], "merged_at": pr["merged_at"],
-               "merge_sha": None, "additions": None, "deletions": None, "first_review_hours": None,
-               "review_span_hours": None, "change_requests": None, "review_state": "unavailable"}
-        try:
-            detail = api_object(f"repos/{identity}/pulls/{number}")
-            add, delete = detail["additions"], detail["deletions"]
-            if type(add) is not int or type(delete) is not int or min(add, delete) < 0:
-                raise ValueError("Invalid PR size")
-            row.update(merge_sha=detail.get("merge_commit_sha"), additions=add, deletions=delete)
-        except errors:
-            pass
-        try:
-            reviews = api_pages(f"repos/{identity}/pulls/{number}/reviews?per_page=100")
-            by_id = {r["id"]: r for r in reviews if r.get("submitted_at") and r.get("state") != "PENDING"}
-            merged = pd.Timestamp(row["merged_at"])
-            created = pd.Timestamp(row["created_at"])
-            submitted = [(pd.Timestamp(timestamp(r["submitted_at"], required=True)), r["state"])
-                         for r in by_id.values()]
-            submitted = [(t, s) for t, s in submitted if created <= t <= merged]
-            times = sorted(t for t, _ in submitted)
-            approved = sorted(t for t, status in submitted if status == "APPROVED")
-            reviewers = {r.get("user", {}).get("login") for r in by_id.values() if r.get("user")
-                         and created <= pd.Timestamp(r["submitted_at"]) <= merged}
-            row["reviewer_count"] = len([r for r in reviewers if isinstance(r, str) and r])
-            row["reviewer_logins"] = sorted(r for r in reviewers if isinstance(r, str) and r)
-            if approved:
-                row["first_approval_hours"] = (approved[0] - created).total_seconds() / 3600
-                row["last_approval_to_merge"] = (merged - approved[-1]).total_seconds() / 3600
-            row.update(review_state="available", change_requests=sum(s == "CHANGES_REQUESTED" for _, s in submitted))
-            if times:
-                row.update(first_review_hours=(times[0] - created).total_seconds() / 3600,
-                           review_span_hours=(times[-1] - times[0]).total_seconds() / 3600)
-        except errors:
-            pass
-        data["pulls"].append(row)
-    expected = sum(r["state"] == "merged" for r in snapshot["pulls"]["records"])
+    merged_prs = [pr for pr in snapshot["pulls"]["records"] if pr["state"] == "merged"]
+    expected = len(merged_prs)
+    if progress:
+        progress(f"{expected} merged PRs; fetching details and paginated reviews ({workers} worker(s))")
+    if workers == 1:
+        for index, pr in enumerate(merged_prs, 1):
+            data["pulls"].append(collect_pr(identity, pr))
+            if progress and (index == 1 or index % 10 == 0 or index == expected):
+                progress(f"deep GitHub: completed {index}/{expected} merged PRs")
+    else:
+        # Preserve snapshot order regardless of completion order. Bound active requests, not API pagination.
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            jobs = {pool.submit(collect_pr, identity, pr): index for index, pr in enumerate(merged_prs)}
+            results = {}
+            for completed, job in enumerate(as_completed(jobs), 1):
+                results[jobs[job]] = job.result()
+                if progress and (completed == 1 or completed % 10 == 0 or completed == expected):
+                    progress(f"deep GitHub: completed {completed}/{expected} merged PRs")
+        data["pulls"] = [results[index] for index in range(expected)]
     for field, count in [("PR details", sum(r["additions"] is not None for r in data["pulls"])),
                          ("PR reviews", sum(r["review_state"] == "available" for r in data["pulls"]))]:
         state = "unavailable" if snapshot["pulls"]["state"] != "available" else (
             "available" if count == expected else "partial" if count else "unavailable")
         data["coverage"].append({"source": field, "state": state, "available": count, "expected": expected})
     for source in ("bugs", "releases"):
+        if progress:
+            progress(f"deep GitHub: fetching {source}")
         try:
             if source == "bugs":
                 rows = api_pages(f"repos/{identity}/issues?state=all&labels=bug&per_page=100")
@@ -92,7 +118,7 @@ def enrich_github(snapshot: dict, enabled: bool) -> dict:
                                     "published_at": timestamp(r["published_at"], required=True)}
                                      for r in rows if not r.get("draft") and r.get("published_at")}.values())
             data["coverage"].append({"source": source, "state": "available"})
-        except errors:
+        except API_ERRORS:
             data["coverage"].append({"source": source, "state": "unavailable"})
     collected = sum(r.get("review_state") == "available" and "reviewer_logins" in r for r in data["pulls"])
     data["review_identity"] = {"state": "unavailable" if snapshot["pulls"]["state"] != "available" else (

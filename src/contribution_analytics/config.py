@@ -137,4 +137,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     config.setdefault("code_quality_enabled", False)
     if not isinstance(config["code_quality_enabled"], bool):
         raise ValueError("code_quality_enabled must be a YAML boolean")
+    workers = config.setdefault("github_workers", 1)
+    if type(workers) is not int or not 1 <= workers <= 4:
+        raise ValueError("github_workers must be an integer from 1 to 4")
     return config

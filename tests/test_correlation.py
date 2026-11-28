@@ -31,3 +31,18 @@ def test_spearman():
     """Correlation uses only matched nonconstant pairs and records sample size."""
     result = correlation.spearman_size_rework(pd.DataFrame({"pr_churn": [1, 2, 3, 4], "rework_pct": [3, 2, 1, None]}))
     assert result["matched_prs"] == 3 and result["spearman_rho"] == -1
+
+
+def test_parallel_enrichment_matches_serial(monkeypatch):
+    """Bounded parallel collection retains deterministic snapshot order and values."""
+    snapshot = {"repository": "org/repo", "pulls": {"state": "available", "records": [
+        {"number": n, "state": "merged", "created_at": "2024-12-31T00:00:00Z",
+         "merged_at": "2025-01-01T00:00:00Z"} for n in range(1, 9)]}}
+    monkeypatch.setattr(correlation, "api_object", lambda endpoint: {
+        "additions": int(endpoint.rsplit("/", 1)[-1]), "deletions": 2})
+    monkeypatch.setattr(correlation, "api_pages", lambda _: [])
+    serial = correlation.enrich_github(snapshot, True)
+    parallel = correlation.enrich_github(snapshot, True, workers=3)
+    serial.pop("fetched_at")
+    parallel.pop("fetched_at")
+    assert serial == parallel
