@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 
 from contribution_analytics.branding import Branding
+from contribution_analytics.calendar_dates import calendar_mask
 from contribution_analytics.github import KINDS, github_events, snapshot_data, snapshot_summary
 from contribution_analytics.privacy import public_metadata
 
@@ -40,12 +41,7 @@ def filter_commits(
     if humans_only:
         data = data[~data.is_bot.astype(bool)]
     if start or end:
-        local_dates = pd.to_datetime(data.author_date, utc=True).dt.tz_convert(timezone).dt.date
-        if start:
-            data = data[local_dates >= start]
-            local_dates = local_dates.loc[data.index]
-        if end:
-            data = data[local_dates <= end]
+        data = data[calendar_mask(data.author_date, timezone, start, end)]
     return data
 
 

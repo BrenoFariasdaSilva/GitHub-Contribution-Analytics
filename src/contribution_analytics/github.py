@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 import pandas as pd
 
+from contribution_analytics.calendar_dates import calendar_mask
 from contribution_analytics.gh_executable import gh_executable
 from contribution_analytics.git import run_git
 
@@ -225,7 +226,8 @@ def filter_events(
         events = events[~events.is_bot.astype(bool)]
     if authors is not None:
         events = events[events.author.isin(authors)]
-    return events[events.date.between(start, end)]
+    # Event dates are already localized calendar days, not UTC instants.
+    return events[calendar_mask(events.date, "UTC", start, end)]
 
 
 def snapshot_summary(records: pd.DataFrame, coverage: list[dict[str, Any]], kind: str) -> dict[str, Any]:

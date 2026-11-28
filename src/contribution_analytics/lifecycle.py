@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from contribution_analytics.calendar_dates import calendar_mask
 from contribution_analytics.github import snapshot_data
 
 
@@ -28,8 +29,8 @@ def lifecycle(ctx, kind: str) -> pd.DataFrame:
         closed = pd.to_datetime(group.closed_at, utc=True, format="mixed")
         merged = pd.to_datetime(group.merged_at, utc=True, format="mixed")
         resolved = merged.fillna(closed) if kind == "pulls" else closed
-        selected = resolved.dt.tz_convert(ctx.timezone).dt.date.between(ctx.start, ctx.end)
-        opened = created.dt.tz_convert(ctx.timezone).dt.date.between(ctx.start, ctx.end)
+        selected = calendar_mask(resolved, ctx.timezone, ctx.start, ctx.end)
+        opened = calendar_mask(created, ctx.timezone, ctx.start, ctx.end)
         durations = (resolved - created).dt.total_seconds() / 3600
         snapshot = pd.Timestamp(item["fetched_at"]) if item.get("fetched_at") else pd.NaT
         open_ages = (snapshot - created[group.state.eq("open")]).dt.total_seconds() / 3600
