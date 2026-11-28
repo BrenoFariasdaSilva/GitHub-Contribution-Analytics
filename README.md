@@ -362,3 +362,6 @@ review events, not branch-protection satisfaction; change-request counts are not
 Temporal file and directory coupling uses repository-local ordinary commit sets, Jaccard and
 conditional probabilities. A pair needs at least two co-changes. Commits touching over 100
 entities are excluded from both numerator and denominator; cross-repository coupling is not inferred.
+
+Weekly churn anomalies use a trailing eight-complete-week median and MAD. The robust score
+requires nonzero MAD; the warm-up and undefined baseline are not marked normal or anomalous.

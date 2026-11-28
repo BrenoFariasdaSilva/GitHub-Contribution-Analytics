@@ -1141,7 +1141,11 @@ def render_research_metrics() -> None:
             continue
         if spec.chart and all(col in table for col in spec.chart):
             x, y = spec.chart
-            chart(px.bar(table.head(50), x=x, y=y, color="repo" if "repo" in table else None), spec.title)
+            if spec.key == "churn_anomalies":
+                chart(px.line(table, x=x, y=y, color="repo", markers=True, hover_data=["robust_z", "anomaly"]),
+                      spec.title)
+            else:
+                chart(px.bar(table.head(50), x=x, y=y, color="repo" if "repo" in table else None), spec.title)
         st.dataframe(table, hide_index=True, width="stretch")
         st.download_button(f"Download {spec.title} CSV", table.to_csv(index=False), f"{spec.key}.csv",
                            key=f"research-{spec.key}")

@@ -7,6 +7,7 @@ from datetime import date
 
 import pandas as pd
 
+from contribution_analytics.anomalies import churn_anomalies
 from contribution_analytics.change_size import change_sizes
 from contribution_analytics.coupling import module_coupling, temporal_coupling
 from contribution_analytics.feature_status import missing_settings
@@ -55,6 +56,11 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('churn_anomalies', 'Weekly churn anomalies', 'Churn & Rework',
+               'Trailing eight-week median and MAD; robust z-score threshold 3.5; zero MAD is undefined.',
+               'Complete weeks in selected ordinary-commit dates; no look-ahead', churn_anomalies,
+               requires=(), source='Git',
+               coverage_key=None, chart=('week', 'churn')),
     MetricSpec("module_coupling", "Temporal module coupling", "Files and Modules",
                "Co-change, Jaccard and conditional probabilities at directory level.",
                "Selected ordinary commits; exclude commits touching over 100 directories", module_coupling),
