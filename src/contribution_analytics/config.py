@@ -113,4 +113,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     config.setdefault("github_enabled", True)
     if not isinstance(config["github_enabled"], bool):
         raise ValueError("github_enabled must be a YAML boolean")
+    config.setdefault("rework_enabled", False)
+    if not isinstance(config["rework_enabled"], bool):
+        raise ValueError("rework_enabled must be a YAML boolean")
     return config

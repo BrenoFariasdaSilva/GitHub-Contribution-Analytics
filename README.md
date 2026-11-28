@@ -258,3 +258,16 @@ largest share and HHI (sum of squared shares on a 0–1 scale). Zero total churn
 Project Comparison uses a separate shared date range and bot policy across configured tabs.
 Groups with missing or old-schema repository data show coverage rather than misleading zeros.
 Sidebar repository/contributor selections do not affect cross-tab comparisons.
+
+### Optional line-level rework
+
+Set `rework_enabled: true` and run `make analyze`. This separate model replays default-ref
+first-parent tree transitions, including merge integration changes, using committer timestamps.
+It tracks exact UTF-8 non-NUL regular-file lines via sequence matching and Git rename detection.
+Moves within a file can be classified as removal/addition; binary, non-UTF-8 and nonregular files
+are outside scope. Crossing an exclusion boundary changes the measured population.
+Recent rework = removed lines introduced within the selected number of elapsed 24-hour days /
+all removed lines during the selected period. It is a proxy, not evidence of wasted effort.
+The contributor/bot filters do not apply to delivered-history provenance. Shallow or nonmonotonic
+histories are unavailable. Incremental cache stores line-origin IDs, not source contents; history
+rewrites/config changes rebuild the cache. It can be large and expensive on initial analysis.

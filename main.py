@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from contribution_analytics.git import analyze_repo, current_loc, load_data, sav
 from contribution_analytics.github import collect_github, github_status
 from contribution_analytics.metrics import export_all
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
+from contribution_analytics.rework import collect_rework
 from contribution_analytics.workspaces import repository_tabs, scope_data, tab_export_dir
 
 
@@ -56,6 +58,8 @@ def analyze(args: argparse.Namespace) -> None:
         commits.append(repo_commits)
         files.append(repo_files)
         loc.append(current_loc(name, repository, config))
+        cache_key = hashlib.sha256(name.encode()).hexdigest()
+        meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json")
         meta["github"] = collect_github(item, repository, config, status)
         metadata.append(meta)
         for kind in ("issues", "pulls"):

@@ -30,3 +30,6 @@ exclude_files: [yarn.lock, package-lock.json, pnpm-lock.yaml]
 bot_patterns: ['[bot]', 'bot@', 'dependabot']
 # Exact author email/name aliases only. Do not merge identities by similarity.
 aliases: {}
+
+# Optional first-parent line provenance (may be expensive on the first analysis).
+rework_enabled: false

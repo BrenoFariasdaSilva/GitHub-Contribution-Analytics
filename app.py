@@ -41,6 +41,7 @@ from contribution_analytics.metrics import (
     summary,
 )
 from contribution_analytics.privacy import public_metadata
+from contribution_analytics.rework import provenance_data, recent_rework
 from contribution_analytics.workspaces import (
     matching_file_changes,
     repository_tabs,
@@ -644,6 +645,17 @@ elif page == "Churn & Rework":
     st.dataframe(ranked[["repo", "churn", "churn_share_pct", "cumulative_share_pct"]], hide_index=True)
     st.download_button("Download churn concentration CSV", ranked.to_csv(index=False), "churn_concentration.csv")
     st.caption("HHI ranges from 1/n (equal shares) to 1 (one repository). Concentration is not a quality score.")
+    st.subheader("Recent line rework")
+    st.caption("Default-ref first-parent tree changes (including merges), committer dates; ignores author/bot filters. "
+               "Exact text matching is not semantic rework. Enable rework_enabled and refresh to collect.")
+    events, cohorts, coverage = provenance_data(metadata if CONFIG["rework_enabled"] else [], selected_repos)
+    st.dataframe(coverage, hide_index=True)
+    window = st.selectbox("Rework window (days)", [7, 14, 21, 30, 90], index=2)
+    recent = recent_rework(events, coverage, dates[0], dates[1], TIMEZONE, window)
+    st.dataframe(recent, hide_index=True)
+    if recent.recent_rework_pct.notna().any():
+        chart(px.bar(recent, x="repo", y="recent_rework_pct"), "Recently introduced share of removed lines")
+    st.download_button("Download recent rework CSV", recent.to_csv(index=False), "recent_rework.csv")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")

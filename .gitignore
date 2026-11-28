@@ -102,6 +102,7 @@ Outputs/
 outputs/
 data/cache/
 data/processed/
+data/rework/
 data/repositories/
 exports/tabs/
 exports/csv/
