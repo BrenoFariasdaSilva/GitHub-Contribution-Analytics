@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -90,6 +91,19 @@ def github_status(enabled: bool = True) -> dict[str, str]:
     return {"state": "unavailable", "reason": "GitHub authentication unavailable; run make gh-login."}
 
 
+def github_cache_scope() -> str | None:
+    """Bind optional PR cache reuse to the active authenticated token without storing it."""
+    try:
+        account = gh_run("api", "--hostname", "github.com", "--method", "GET", "user", "--jq", ".id")
+        token = gh_run("auth", "token", "--hostname", "github.com")
+        if account.returncode or token.returncode or not account.stdout.strip().isdigit() or not token.stdout.strip():
+            return None
+        # Only a one-way digest is used as cache namespace; never persist or print the token.
+        return hashlib.sha256((account.stdout.strip() + "\0" + token.stdout.strip()).encode()).hexdigest()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def api_pages(endpoint: str, *, jq: str | None = None) -> list[dict[str, Any]]:
     """Fetch every REST page; reject errors and malformed or truncated responses in full."""
     options = ["--jq", jq] if jq else []
@@ -155,6 +169,8 @@ def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]
         )
         records[number] = {"number": number, "author": author, "is_bot": bot, "state": state,
                            "created_at": created, "closed_at": closed, "merged_at": merged}
+        if kind == "pulls" and type(row.get("id")) is int and row.get("updated_at"):
+            records[number].update(id=row["id"], updated_at=timestamp(row["updated_at"], required=True))
     return [records[number] for number in sorted(records)]
 
 

@@ -50,5 +50,9 @@ github_actions_enabled: false
 # Optional Python AST complexity and documentation coverage on the default ref.
 code_quality_enabled: false
 
-# Concurrent deep GitHub PR requests (1–4). Use 1 if rate limited. No cached API results are reused.
+# Concurrent deep GitHub PR requests (1–4). Use 1 if rate limited.
 github_workers: 1
+
+# Optional bounded-freshness reuse of merged PR details/reviews, 0 = fetch every time.
+# Even merged reviews can change; fresh PR updated_at invalidates reuse, and TTL bounds other changes.
+github_pr_cache_hours: 0

@@ -6,14 +6,16 @@ import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 
 from contribution_analytics.github import api_pages, gh_run, timestamp
+from contribution_analytics.pr_cache import PullCache
 from contribution_analytics.rework import epoch_bounds
 
 PR_COLUMNS = ["repo", "number", "merge_sha", "created_at", "merged_at", "additions", "deletions",
-              "first_review_hours", "review_span_hours", "change_requests", "review_state"]
+              "first_review_hours", "review_span_hours", "change_requests", "review_state", "detail_collected_at"]
 
 
 def api_object(endpoint: str) -> dict:
@@ -67,11 +69,13 @@ def collect_pr(identity: str, pr: dict) -> dict:
                        review_span_hours=(times[-1] - times[0]).total_seconds() / 3600)
     except API_ERRORS:
         pass
+    row["detail_collected_at"] = datetime.now(timezone.utc).isoformat()
     return row
 
 
 def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
-                  progress: Callable[[str], None] | None = None) -> dict:
+                  progress: Callable[[str], None] | None = None, cache: Path | None = None,
+                  cache_hours: int = 0, auth_scope: str | None = None, fresh: bool = False) -> dict:
     """Collect optional PR details/reviews, issue labels and published releases independently."""
     if not enabled:
         return {"state": "disabled", "pulls": [], "bugs": [], "releases": [], "coverage": []}
@@ -81,28 +85,45 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
     data = {"state": "available", "pulls": [], "bugs": [], "releases": [], "coverage": []}
     merged_prs = [pr for pr in snapshot["pulls"]["records"] if pr["state"] == "merged"]
     expected = len(merged_prs)
+    pr_cache = PullCache(cache, identity, auth_scope, cache_hours, fresh=fresh)
+    now = datetime.now(timezone.utc)
+    results = {}
+    pending = []
+    for index, pr in enumerate(merged_prs):
+        if snapshot["pulls"]["state"] == "available" and (cached := pr_cache.get(pr, now)) is not None:
+            results[index] = cached
+        else:
+            pending.append((index, pr))
+    hits = len(results)
     if progress:
-        progress(f"{expected} merged PRs; fetching details and paginated reviews ({workers} worker(s))")
+        progress(f"{expected} merged PRs; {hits} cached, {len(pending)} to fetch ({workers} worker(s))")
     if workers == 1:
-        for index, pr in enumerate(merged_prs, 1):
-            data["pulls"].append(collect_pr(identity, pr))
-            if progress and (index == 1 or index % 10 == 0 or index == expected):
-                progress(f"deep GitHub: completed {index}/{expected} merged PRs")
-    else:
-        # Preserve snapshot order regardless of completion order. Bound active requests, not API pagination.
+        for completed, (index, pr) in enumerate(pending, 1):
+            results[index] = collect_pr(identity, pr)
+            pr_cache.put(pr, results[index])
+            if progress and (completed == 1 or completed % 10 == 0 or completed == len(pending)):
+                progress(f"deep GitHub: completed {hits + completed}/{expected} merged PRs")
+    elif pending:
+        # Preserve snapshot order regardless of completion order; at most workers active API calls.
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            jobs = {pool.submit(collect_pr, identity, pr): index for index, pr in enumerate(merged_prs)}
-            results = {}
+            jobs = {pool.submit(collect_pr, identity, pr): (index, pr) for index, pr in pending}
             for completed, job in enumerate(as_completed(jobs), 1):
-                results[jobs[job]] = job.result()
-                if progress and (completed == 1 or completed % 10 == 0 or completed == expected):
-                    progress(f"deep GitHub: completed {completed}/{expected} merged PRs")
-        data["pulls"] = [results[index] for index in range(expected)]
+                index, pr = jobs[job]
+                results[index] = job.result()
+                pr_cache.put(pr, results[index])
+                if progress and (completed == 1 or completed % 10 == 0 or completed == len(pending)):
+                    progress(f"deep GitHub: completed {hits + completed}/{expected} merged PRs")
+    data["pulls"] = [results[index] for index in range(expected)]
+    if snapshot["pulls"]["state"] == "available" and not pr_cache.save() and progress:
+        progress("PR cache could not be saved; results still collected.")
     for field, count in [("PR details", sum(r["additions"] is not None for r in data["pulls"])),
                          ("PR reviews", sum(r["review_state"] == "available" for r in data["pulls"]))]:
         state = "unavailable" if snapshot["pulls"]["state"] != "available" else (
             "available" if count == expected else "partial" if count else "unavailable")
-        data["coverage"].append({"source": field, "state": state, "available": count, "expected": expected})
+        data["coverage"].append({"source": field, "state": state, "available": count, "expected": expected,
+                                 "cached": hits, "max_cache_hours": cache_hours,
+                                 "oldest_observation": min((r["detail_collected_at"] for r in data["pulls"]),
+                                                           default=None)})
     for source in ("bugs", "releases"):
         if progress:
             progress(f"deep GitHub: fetching {source}")

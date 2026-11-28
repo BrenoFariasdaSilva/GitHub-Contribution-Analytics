@@ -140,4 +140,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     workers = config.setdefault("github_workers", 1)
     if type(workers) is not int or not 1 <= workers <= 4:
         raise ValueError("github_workers must be an integer from 1 to 4")
+    hours = config.setdefault("github_pr_cache_hours", 0)
+    if type(hours) is not int or not 0 <= hours <= 720:
+        raise ValueError("github_pr_cache_hours must be an integer from 0 to 720")
     return config

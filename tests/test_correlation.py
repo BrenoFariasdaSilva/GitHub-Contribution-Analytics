@@ -43,6 +43,10 @@ def test_parallel_enrichment_matches_serial(monkeypatch):
     monkeypatch.setattr(correlation, "api_pages", lambda _: [])
     serial = correlation.enrich_github(snapshot, True)
     parallel = correlation.enrich_github(snapshot, True, workers=3)
-    serial.pop("fetched_at")
-    parallel.pop("fetched_at")
+    for result in (serial, parallel):
+        result.pop("fetched_at")
+        for row in result["pulls"]:
+            row.pop("detail_collected_at")
+        for coverage in result["coverage"]:
+            coverage.pop("oldest_observation", None)
     assert serial == parallel

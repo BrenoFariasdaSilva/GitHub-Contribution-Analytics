@@ -24,7 +24,7 @@ from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import enrich_github
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
-from contribution_analytics.github import collect_github, github_status
+from contribution_analytics.github import collect_github, github_cache_scope, github_status
 from contribution_analytics.metrics import export_all
 from contribution_analytics.ownership import collect_ownership
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
@@ -69,6 +69,12 @@ def analyze(args: argparse.Namespace) -> None:
     with timed_stage(partial(print, flush=True), "GitHub authentication check"):
         status = github_status(config["github_enabled"])
     print(f"GitHub: {status['reason']}", flush=True)
+    auth_scope = None
+    if config["github_deep_enabled"] and config["github_pr_cache_hours"] and status["state"] == "available":
+        with timed_stage(partial(print, flush=True), "GitHub PR cache authentication scope"):
+            auth_scope = github_cache_scope()
+        if not auth_scope:
+            print("GitHub PR cache disabled for this run: could not verify authenticated identity.", flush=True)
     for index, name in enumerate(selected, 1):
         progress = partial(print, f"[{index}/{len(selected)}] {name}:", flush=True)
         started = perf_counter()
@@ -110,7 +116,10 @@ def analyze(args: argparse.Namespace) -> None:
             progress(f"GitHub {kind}: {detail}")
         with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases"):
             meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
-                                                workers=config["github_workers"], progress=progress)
+                                                workers=config["github_workers"], progress=progress,
+                                                cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
+                                                cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
+                                                fresh=getattr(args, "fresh", False))
         with timed_stage(progress, "GitHub Actions"):
             meta["actions"] = collect_actions(
                 meta["github"], config["github_enabled"] and config["github_actions_enabled"])
@@ -229,6 +238,7 @@ def main() -> None:
     actions = parser.add_subparsers(dest="action", required=True)
     analyze_parser = actions.add_parser("analyze", help="Analyze configured Git repositories")
     analyze_parser.add_argument("--repo", default="all", help="Configured repository name or 'all'")
+    analyze_parser.add_argument("--fresh", action="store_true", help="Bypass reusable collector caches")
     analyze_parser.set_defaults(func=analyze)
     export_parser = actions.add_parser("export", help="Create CSV, JSON, and HTML exports")
     export_parser.add_argument("--all", action="store_true", help="Export all available report formats")
