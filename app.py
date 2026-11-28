@@ -145,6 +145,7 @@ pages = [
     "Commit Patterns",
     "Metric Definitions",
     "CI / CD",
+    "Code Quality",
 ]
 available_repos = sorted(TABS[active_tab], key=str.casefold)
 available_people = sorted(commits.contributor.dropna().unique())
@@ -577,7 +578,7 @@ if not selected_repos and page != "Project Comparison":
 if filtered.empty and page not in {
     "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
     "Churn & Rework", "Project Comparison", "Code Ownership", "Metric Definitions",
-    "Collaboration", "CI / CD"
+    "Collaboration", "CI / CD", "Code Quality"
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
@@ -1073,6 +1074,9 @@ elif page == "Data Explorer":
         f"{download_slug}-filtered_commits.csv" if "tabs" in CONFIG else "filtered_commits.csv",
         "text/csv",
     )
+elif page == "Code Quality":
+    st.title("Static Python code quality")
+    st.caption("Python AST analysis of committed default-ref files. Other languages are not analyzed.")
 elif page == "CI / CD":
     st.title("GitHub Actions reliability")
     st.caption("Latest retained run attempts; elapsed-time metrics are proxies, not job execution minutes.")

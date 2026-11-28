@@ -46,3 +46,6 @@ generated_patterns: []
 
 # Optional retained GitHub Actions workflow-run metrics (requires github_enabled).
 github_actions_enabled: false
+
+# Optional Python AST complexity and documentation coverage on the default ref.
+code_quality_enabled: false

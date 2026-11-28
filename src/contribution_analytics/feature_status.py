@@ -7,11 +7,12 @@ FEATURE_REQUIREMENTS = {
     "Line rework, historical LoC, survival and rework hotspots": ("rework_enabled",),
     "GitHub PR details, reviews, bug issues and releases": ("github_enabled", "github_deep_enabled"),
     "GitHub Actions": ("github_enabled", "github_actions_enabled"),
+    "Python static code quality": ("code_quality_enabled",),
     "Code ownership": ("ownership_enabled",),
     "PR size versus line rework": ("github_enabled", "github_deep_enabled", "rework_enabled"),
 }
 DEFAULTS = {"github_enabled": True, "github_deep_enabled": False, "rework_enabled": False, "ownership_enabled": False,
-            "github_actions_enabled": False}
+            "github_actions_enabled": False, "code_quality_enabled": False}
 
 
 def missing_settings(config: Mapping, keys: tuple[str, ...]) -> tuple[str, ...]:

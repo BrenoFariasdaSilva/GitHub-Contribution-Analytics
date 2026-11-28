@@ -134,4 +134,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     config.setdefault("github_actions_enabled", False)
     if not isinstance(config["github_actions_enabled"], bool):
         raise ValueError("github_actions_enabled must be a YAML boolean")
+    config.setdefault("code_quality_enabled", False)
+    if not isinstance(config["code_quality_enabled"], bool):
+        raise ValueError("code_quality_enabled must be a YAML boolean")
     return config

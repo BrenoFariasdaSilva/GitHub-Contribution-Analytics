@@ -10,6 +10,7 @@ import pandas as pd
 from contribution_analytics.actions import action_metrics
 from contribution_analytics.anomalies import churn_anomalies
 from contribution_analytics.change_size import change_sizes
+from contribution_analytics.code_quality import quality_functions, quality_summary
 from contribution_analytics.collaboration import review_network, shared_files
 from contribution_analytics.coupling import module_coupling, temporal_coupling
 from contribution_analytics.feature_status import missing_settings
@@ -60,6 +61,16 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('code_quality_functions', 'Python function complexity', 'Code Quality',
+               'Explicit Python AST decisions + 1; nested definitions counted independently.',
+               'Current committed default-ref Python files; not general multi-language analysis', quality_functions,
+               requires=('code_quality_enabled',), source='Git',
+               coverage_key='quality', chart=None),
+    MetricSpec('code_quality_summary', 'Python static quality summary', 'Code Quality',
+               'AST decision complexity, function length and docstring coverage; Python only.',
+               'Current committed default-ref Python source; ignores date, author and bot filters', quality_summary,
+               requires=('code_quality_enabled',), source='Git',
+               coverage_key='quality', chart=('repo', 'p95_complexity')),
     MetricSpec('github_actions', 'Workflow reliability and reruns', 'CI / CD',
                'Latest success/failure/timeout share, rerun share, queue and elapsed-time proxies.',
                'Retained runs created in period; latest attempt; ignores author and bot filters', action_metrics,

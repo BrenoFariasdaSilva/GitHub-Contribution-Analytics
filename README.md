@@ -110,7 +110,7 @@ For GitHub CLI, `make check-gh` checks the executable, `make install-gh` / `make
 
 Every installation method is printed before approval. `GH_INSTALL_APPROVED=1` approves the displayed package-manager or official-release installation methods noninteractively; `AUTO_INSTALL_GH=0` disables automatic installation. If installation is declined or fails, the normal pipeline continues with Git-only data and reports why GitHub metrics are unavailable. Other platforms without a supported package or release require manual installation from [cli.github.com](https://cli.github.com/). Authentication is never started automatically; run `make gh-login` once, then `make` (or `make analyze` to refresh the data). See the [official GitHub CLI installation instructions](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) for Linux package repositories.
 
-Python 3.12+ must already be installed. GNU Make is required only for Make targets; the Python bootstrap avoids that dependency. On native Windows, install GNU Make separately and use the Python launcher (`py -3`), or override `PYTHON` when invoking Make. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses Python for copying configuration and cleaning tool caches.
+Python 3.12+ must be available before running Make or the direct Python bootstrap; the shell and PowerShell launchers described below can offer installation. GNU Make is required only for Make targets; the Python bootstrap avoids that dependency. On native Windows, install GNU Make separately and use the Python launcher (`py -3`), or override `PYTHON` when invoking Make. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses Python for copying configuration and cleaning tool caches.
 
 Or run the steps directly on macOS/Linux:
 
@@ -180,7 +180,7 @@ CLI CSV/JSON exports include `github_issues`, `github_pull_requests` and their `
 
 ## Limitations
 
-History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. GitHub lifecycle data comes from current issue/PR snapshots, not a full timeline: repeated reopen/close cycles, review networks, historical state and closing/merging actors are not collected; optional PR review-event enrichment is described below. Branch lifetime remains unimplemented; unavailable data is never inferred. Automatic Git installation depends on an available supported package manager and user approval; Python and Make are separate prerequisites.
+History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. GitHub lifecycle data comes from current issue/PR snapshots, not a full timeline: repeated reopen/close cycles, historical state and closing/merging actors are not collected; optional merged-PR review-event enrichment and reviewer-to-author network coverage are described below. Branch lifetime remains unimplemented; unavailable data is never inferred. Automatic dependency installation depends on a supported installer and user approval; GNU Make is optional when using the portable bootstrap.
 
 ## Development verifications
 
@@ -319,8 +319,8 @@ Review private-repository aggregate exports before sharing.
 Install Python 3.12+ using your OS package manager or python.org, then run
 `python3 scripts/bootstrap.py run` (Windows: `py -3 scripts/bootstrap.py run`).
 The helper creates the virtual environment, offers Git/gh installation, installs Python packages,
-and offers browser setup if the actual PNG rendering probe fails. Python itself is the bootstrap
-prerequisite; no script can run before a compatible interpreter exists. On unsupported platforms,
+and offers browser setup if the actual PNG rendering probe fails. The direct Python bootstrap needs a compatible interpreter; the OS launchers below can offer
+installation first. On unsupported platforms,
 install Git, gh and Chrome/Chromium manually; permissions, network access and supported browser
 architectures are required. `AUTO_INSTALL_CHROME=0` disables the optional download;
 `CHROME_INSTALL_APPROVED=1` pre-approves it. A missing browser does not block Git analytics.
@@ -348,6 +348,13 @@ Set `github_actions_enabled: true` and `github_enabled: true`; authenticate gh a
 Actions reads retained workflow-run records and uses latest attempt metadata. Success rates
 exclude neutral/skipped/cancelled conclusions; elapsed time uses updated_at as a proxy.
 No job logs, deployment claims or flaky-test claims are collected.
+
+### Python static code quality
+
+Set `code_quality_enabled: true` and refresh. The standard-library AST collector measures
+function decision complexity, length and docstring presence in committed Python files.
+Unsupported languages and parse failures are reported, not treated as zero. No code is executed.
+Complexity is an explicit AST-based approximation, not cognitive complexity or a maintainability score.
 
 For a machine without Python, run `sh scripts/bootstrap.sh` on supported POSIX systems or
 `powershell -File scripts/bootstrap.ps1` on Windows. These entry points offer an OS package-manager
