@@ -1050,7 +1050,7 @@ elif page == "Collaboration":
     if not matrix.empty:
         chart(px.imshow(matrix, aspect="auto", color_continuous_scale="Viridis"),
               "Contributor versus directory activity")
-    st.info("PR review network is not implemented; see Pull Requests for lifecycle metrics.")
+    st.caption("Shared files and review interactions describe collaboration, not productivity.")
 elif page == "Historical Trends":
     st.title("Historical trends")
     monthly = (
@@ -1139,6 +1139,14 @@ def render_research_metrics() -> None:
         if table.empty:
             st.info("No observations available for the selected scope.")
             continue
+        if spec.key == "review_network":
+            top = table.nlargest(50, "reviewed_prs")
+            chart(px.bar(top, x="reviewed_prs", y="reviewer", color="pr_author", facet_col="repo",
+                         orientation="h"), spec.title)
+        elif spec.key == "shared_file_collaboration":
+            top = table.nlargest(50, "shared_files")
+            chart(px.bar(top, x="shared_files", y="contributor_a", color="contributor_b", facet_col="repo",
+                         orientation="h"), spec.title)
         if spec.chart and all(col in table for col in spec.chart):
             x, y = spec.chart
             if spec.key == "kaplan_meier":

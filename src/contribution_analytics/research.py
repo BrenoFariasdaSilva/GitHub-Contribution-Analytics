@@ -9,6 +9,7 @@ import pandas as pd
 
 from contribution_analytics.anomalies import churn_anomalies
 from contribution_analytics.change_size import change_sizes
+from contribution_analytics.collaboration import review_network, shared_files
 from contribution_analytics.coupling import module_coupling, temporal_coupling
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
@@ -57,6 +58,16 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('review_network', 'PR review network', 'Collaboration',
+               'Directed reviewer-to-PR-author edges weighted by distinct merged PRs.',
+               'Merged PRs in period; Git author filter ignored; bot filter applies to PR authors', review_network,
+               requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
+               coverage_key='github_deep.review_identity', chart=None),
+    MetricSpec('shared_file_collaboration', 'Shared-file collaboration', 'Collaboration',
+               'Unique paths changed by each contributor pair.',
+               'Selected repository file changes; no identity inference', shared_files,
+               requires=(), source='Git',
+               coverage_key=None, chart=None),
     MetricSpec('kaplan_meier', 'Kaplan–Meier line survival', 'Churn & Rework',
                'Product of (1 - removals / at-risk lines) with right censoring; no independence-based CI.',
                'First-parent cohort until selected end or snapshot; ignores author/bot filters', kaplan_meier,

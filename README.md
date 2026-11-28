@@ -369,3 +369,7 @@ requires nonzero MAD; the warm-up and undefined baseline are not marked normal o
 Kaplan–Meier estimates weight the observed line counts and right-censor survivors at the earlier
 of the selected end or collection timestamp. No independence-based confidence interval is reported
 because lines within commits/files are dependent; the existing mature-cohort tables remain available.
+
+Shared-file contributor edges use distinct paths. Directed review edges count distinct merged PRs
+per reviewer/author pair; reviewer identity is optional deep GitHub data. This is a descriptive
+network, not evidence of actual knowledge, effort or team performance.
