@@ -13,7 +13,7 @@ import pandas as pd
 
 from contribution_analytics.git import default_ref, excluded, run_git
 
-VERSION = 1
+VERSION = 2
 EVENT_COLUMNS = ["repo", "sha", "at", "origin", "origin_at", "path", "lines"]
 COHORT_COLUMNS = ["repo", "sha", "at", "lines"]
 
@@ -50,15 +50,16 @@ def collect_rework(repo: Path, config: dict, cache: Path) -> dict:
     """Incrementally replay first-parent text transitions; rebuild after history/config changes."""
     if not config.get("rework_enabled", False):
         return {"state": "disabled", "reason": "Enable rework_enabled and refresh analysis."}
-    if run_git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
-        return {"state": "unavailable", "reason": "Shallow history cannot establish line provenance."}
     try:
+        if run_git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
+            return {"state": "unavailable", "reason": "Shallow history cannot establish line provenance."}
         ref = default_ref(repo)
         history = [line.split(" ", 1) for line in run_git(
             repo, "log", "--first-parent", "--reverse", "--format=%H %ct", ref).splitlines()]
         fingerprint = hashlib.sha256(json.dumps([VERSION, str(repo.resolve()), sorted(config["exclude_dirs"]),
                                                 sorted(config["exclude_files"])], sort_keys=True).encode()).hexdigest()
-        state = {"fingerprint": fingerprint, "head": None, "paths": {}, "dates": {}, "cohorts": [], "events": []}
+        state = {"fingerprint": fingerprint, "head": None, "paths": {}, "dates": {},
+                 "cohorts": [], "events": [], "sizes": []}
         try:
             previous = json.loads(cache.read_text(encoding="utf-8"))
             if previous["fingerprint"] == fingerprint and previous["head"] in {h[0] for h in history}:
@@ -97,6 +98,7 @@ def collect_rework(repo: Path, config: dict, cache: Path) -> dict:
                 state["cohorts"].append({"sha": sha, "at": stamp, "lines": added})
             parent = sha
             state["head"] = sha
+            state["sizes"].append({"sha": sha, "at": stamp, "loc": sum(map(len, state["paths"].values()))})
         observed = int(datetime.now(timezone.utc).timestamp())
         if history and int(history[-1][1]) > observed:
             raise ValueError("Future-dated first-parent history")
@@ -105,7 +107,7 @@ def collect_rework(repo: Path, config: dict, cache: Path) -> dict:
         temp.write_text(json.dumps(state, separators=(",", ":")), encoding="utf-8")
         temp.replace(cache)
         return {"state": "available", "ref": ref, "head": parent, "observed_at": observed,
-                "cohorts": state["cohorts"], "events": state["events"]}
+                "cohorts": state["cohorts"], "events": state["events"], "sizes": state["sizes"]}
     except (RuntimeError, ValueError, KeyError, OSError, subprocess.SubprocessError):
         return {"state": "unavailable", "reason": "First-parent provenance could not be established."}
 
@@ -122,7 +124,7 @@ def provenance_data(metadata: list, repositories: list[str]) -> tuple[pd.DataFra
             events.extend({"repo": name, **row} for row in entry["events"])
             cohorts.extend({"repo": name, **row} for row in entry["cohorts"])
     return (pd.DataFrame(events, columns=EVENT_COLUMNS), pd.DataFrame(cohorts, columns=COHORT_COLUMNS),
-            pd.DataFrame(coverage))
+            pd.DataFrame(coverage, columns=["repo", "state", "ref", "observed_at", "reason"]))
 
 
 def epoch_bounds(start, end, tz: str) -> tuple[int, int]:
@@ -141,9 +143,51 @@ def recent_rework(events: pd.DataFrame, coverage: pd.DataFrame, start, end, tz: 
             rows.append({"repo": item["repo"], "deleted_lines": None, "recent_deleted_lines": None,
                          "recent_rework_pct": None})
             continue
-        data = events[(events.repo == item["repo"]) & (events["at"] >= lower) & (events["at"] < upper)]
+        cutoff = min(upper - 1, int(item["observed_at"]))
+        if cutoff < lower:
+            rows.append({"repo": item["repo"], "deleted_lines": None, "recent_deleted_lines": None,
+                         "recent_rework_pct": None, "period_coverage": "unavailable"})
+            continue
+        data = events[(events.repo == item["repo"]) & (events["at"] >= lower) & (events["at"] <= cutoff)]
         total = int(data.lines.sum())
         recent = int(data[(data["at"] - data.origin_at) <= window * 86400].lines.sum())
         rows.append({"repo": item["repo"], "deleted_lines": total, "recent_deleted_lines": recent,
-                     "recent_rework_pct": recent / total * 100 if total else None})
+                     "recent_rework_pct": recent / total * 100 if total else None,
+                     "period_coverage": "partial" if cutoff < upper - 1 else "complete"})
     return pd.DataFrame(rows)
+
+
+def historical_sizes(metadata: list, repositories: list[str], start, end, tz: str) -> pd.DataFrame:
+    """Return delivered-history sizes and churn relative to the pre-period size, with matching scope."""
+    lower, upper = epoch_bounds(start, end, tz)
+    rows = []
+    by_name = {item["name"]: item.get("rework", {}) for item in metadata}
+    for name in repositories:
+        entry = by_name.get(name, {})
+        row = {"repo": name, "start_loc": None, "end_loc": None, "first_parent_churn": None,
+               "relative_churn_start_loc_pct": None, "state": entry.get("state", "unavailable")}
+        if entry.get("state") == "available" and "sizes" in entry:
+            cutoff = min(upper - 1, entry["observed_at"])
+            before = [item["loc"] for item in entry["sizes"] if item["at"] < lower]
+            after = [item["loc"] for item in entry["sizes"] if item["at"] <= cutoff]
+            if cutoff >= lower:
+                added = sum(item["lines"] for item in entry["cohorts"] if lower <= item["at"] <= cutoff)
+                removed = sum(item["lines"] for item in entry["events"] if lower <= item["at"] <= cutoff)
+                base = before[-1] if before else 0
+                row.update(start_loc=base, end_loc=after[-1] if after else 0, first_parent_churn=added + removed,
+                           relative_churn_start_loc_pct=(added + removed) / base * 100 if base else None,
+                           state="partial" if cutoff < upper - 1 else "available")
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def rework_hotspots(events: pd.DataFrame, start, end, tz: str, window: int, level: str) -> pd.DataFrame:
+    """Rank historical removal paths in the separate first-parent provenance scope."""
+    lower, upper = epoch_bounds(start, end, tz)
+    data = events[(events["at"] >= lower) & (events["at"] < upper)].copy()
+    data["directory"] = data.path.map(lambda p: str(Path(p).parent))
+    data["recent"] = data.lines.where(data["at"] - data.origin_at <= window * 86400, 0)
+    result = data.groupby(["repo", level], as_index=False).agg(deleted_lines=("lines", "sum"),
+                                                              recent_deleted_lines=("recent", "sum"))
+    result["recent_rework_pct"] = result.recent_deleted_lines / result.deleted_lines * 100
+    return result.sort_values("recent_deleted_lines", ascending=False)

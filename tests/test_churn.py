@@ -66,3 +66,49 @@ def test_commit_type_churn():
                          "commit_type": ["fix", "nonconventional", "feat"],
                          "additions": [10, 2, 100], "deletions": [3, 1, 100]})
     assert churn_by_type(data).churn.tolist() == [13, 3]
+
+
+def test_advanced_export_coverage(tmp_path):
+    """Advanced reports are tab-scoped and hide old cache or disabled data rather than inventing zeros."""
+    from contribution_analytics.advanced_exports import advanced_tables, export_tables
+
+    commits = pd.DataFrame(columns=["repo", "sha", "author_date", "is_merge", "contributor", "additions", "deletions"])
+    loc = pd.DataFrame(columns=["repo", "physical_loc"])
+    files = pd.DataFrame()
+    tables = advanced_tables(commits, files, loc, [{"name": "missing"}], ["missing"], {"timezone": "UTC"},
+                             date(2025, 1, 1), date(2025, 1, 5))
+    assert tables["normalized_churn"].empty
+    assert tables["provenance_coverage"].state.tolist() == ["unavailable"]
+    assert tables["bug_issues"].bug_issues_opened.isna().all()
+    assert export_tables(tmp_path, tables)
+    import json
+
+    assert json.loads((tmp_path / "json" / "normalized_churn.json").read_text()) == []
+
+
+def test_real_git_extraction_and_advanced_tables(tmp_path):
+    """Actual Git history excludes lockfiles, preserves renames and exports the same churn total."""
+    import subprocess
+
+    from contribution_analytics.advanced_exports import advanced_tables
+    from contribution_analytics.git import analyze_repo, current_loc
+
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    for key, value in [("user.name", "Test"), ("user.email", "test@example.com")]:
+        subprocess.run(["git", "-C", str(repo), "config", key, value], check=True)
+    (repo / "a.py").write_text("one\ntwo\n")
+    (repo / "yarn.lock").write_text("ignored\n")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "feat: initial"], check=True)
+    (repo / "a.py").rename(repo / "b.py")
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "refactor: rename"], check=True)
+    config = {"exclude_files": ["yarn.lock"], "exclude_dirs": [], "aliases": {}, "bot_patterns": [], "timezone": "UTC"}
+    commits, files, meta = analyze_repo("sample", repo, config)
+    assert commits.additions.sum() == 2 and set(files.path) == {"a.py", "b.py"}
+    assert files.loc[files.path.eq("b.py"), "previous_path"].iloc[0] == "a.py"
+    loc = current_loc("sample", repo, config)
+    tables = advanced_tables(commits, files, loc, [meta], ["sample"], config, date(2000, 1, 1), date(2100, 1, 1))
+    assert tables["normalized_churn"].churn.iloc[0] == 2
+    assert tables["file_churn"].churn.sum() == 2

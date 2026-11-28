@@ -43,7 +43,7 @@ from contribution_analytics.metrics import (
     summary,
 )
 from contribution_analytics.privacy import public_metadata
-from contribution_analytics.rework import provenance_data, recent_rework
+from contribution_analytics.rework import historical_sizes, provenance_data, recent_rework, rework_hotspots
 from contribution_analytics.survival import HORIZONS, half_life, survival_table
 from contribution_analytics.workspaces import (
     matching_file_changes,
@@ -146,6 +146,13 @@ for kind in KINDS:
     github_records, _ = snapshot_data(metadata, available_repos, kind, CONFIG["github_enabled"])
     known_dates.extend(github_events(github_records, kind, TIMEZONE).date.tolist())
 today = pd.Timestamp.now(tz=TIMEZONE).date()
+if CONFIG["rework_enabled"]:
+    for item in metadata:
+        provenance = item.get("rework", {})
+        if provenance.get("state") == "available":
+            known_dates.extend(pd.Timestamp(value, unit="s", tz="UTC").tz_convert(TIMEZONE).date()
+                               for value in [provenance["observed_at"],
+                                             *[r["at"] for r in provenance.get("cohorts", [])]])
 minimum, maximum = (min(known_dates), max(known_dates)) if known_dates else (today, today)
 try:
     initial_dates = (
@@ -656,6 +663,11 @@ elif page == "Churn & Rework":
     window = st.selectbox("Rework window (days)", [7, 14, 21, 30, 90], index=2)
     recent = recent_rework(events, coverage, dates[0], dates[1], TIMEZONE, window)
     st.dataframe(recent, hide_index=True)
+    historical = historical_sizes(metadata if CONFIG["rework_enabled"] else [], selected_repos,
+                                  dates[0], dates[1], TIMEZONE)
+    st.caption("Historical first-parent text LoC and churn use the same provenance scope, not all-ref ordinary churn.")
+    st.dataframe(historical, hide_index=True)
+    st.download_button("Download historical LoC CSV", historical.to_csv(index=False), "historical_loc.csv")
     if recent.recent_rework_pct.notna().any():
         chart(px.bar(recent, x="repo", y="recent_rework_pct"), "Recently introduced share of removed lines")
     st.download_button("Download recent rework CSV", recent.to_csv(index=False), "recent_rework.csv")
@@ -678,6 +690,11 @@ elif page == "Churn & Rework":
         chart(px.bar(hot.head(25), x="churn", y="label", orientation="h", color="repo"), "Churn hotspots")
     st.dataframe(hot, hide_index=True)
     st.download_button("Download hotspots CSV", hot.to_csv(index=False), "churn_hotspots.csv")
+    if not events.empty:
+        st.caption("Recent rework hotspots use the independent first-parent removal-path scope.")
+        recent_hot = rework_hotspots(events, dates[0], dates[1], TIMEZONE, window, level)
+        st.dataframe(recent_hot, hide_index=True)
+        st.download_button("Download rework hotspots CSV", recent_hot.to_csv(index=False), "rework_hotspots.csv")
     st.subheader("Churn by commit type")
     classified = churn_by_type(filtered)
     if not classified.empty:
@@ -693,7 +710,9 @@ elif page == "Churn & Rework":
         metadata if CONFIG["github_deep_enabled"] and CONFIG["github_enabled"] else [], selected_repos,
         events, cohorts, coverage, commits, dates[0], dates[1], TIMEZONE, window)
     st.dataframe(deep_coverage, hide_index=True)
-    st.dataframe(pd.DataFrame([spearman_size_rework(prs)]), hide_index=True)
+    correlations = [{"scope": "Selected repositories", **spearman_size_rework(prs)}]
+    correlations.extend({"scope": repo, **spearman_size_rework(group)} for repo, group in prs.groupby("repo"))
+    st.dataframe(pd.DataFrame(correlations), hide_index=True)
     if not prs.dropna(subset=["pr_churn", "rework_pct"]).empty:
         chart(px.scatter(prs, x="pr_churn", y="rework_pct", color="repo", hover_data=["number"]),
               "PR size versus mature-cohort rework")
@@ -889,11 +908,17 @@ elif page == "Project Comparison":
     if len(common) != 2 or not chosen:
         st.stop()
     compared = compare_tabs({name: TABS[name] for name in chosen}, all_commits, all_loc, all_metadata,
-                            common[0], common[1], humans, TIMEZONE)
+                            common[0], common[1], humans, TIMEZONE, rework_enabled=CONFIG["rework_enabled"],
+                            github_enabled=CONFIG["github_enabled"])
     st.dataframe(compared, hide_index=True)
-    if "churn_per_kloc" in compared:
-        metric = st.selectbox("Comparison metric", ["churn_per_kloc", "churn_per_day", "churn", "hhi",
-                                                     "largest_share_pct", "unique_commits", "contributors"])
+    st.caption("21-day rework/survival use first-parent history and ignore the bot policy; "
+               "GitHub uses original author.")
+    options = [key for key in ["churn_per_kloc", "churn_per_day", "churn", "hhi", "largest_share_pct",
+                               "unique_commits", "contributors", "recent_rework_pct", "cohort_survival_pct",
+                               "issues_opened", "issues_closed", "pulls_opened", "pulls_merged", "pulls_closed"]
+               if key in compared and compared[key].notna().any()]
+    if options:
+        metric = st.selectbox("Comparison metric", options)
         chart(px.bar(compared, x="tab", y=metric), "Project comparison — " + metric)
     st.download_button("Download project comparison CSV", compared.to_csv(index=False), "project_comparison.csv")
 elif page == "Repository Comparison":

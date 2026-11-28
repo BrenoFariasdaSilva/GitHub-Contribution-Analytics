@@ -144,7 +144,7 @@ PNG export uses Plotly with Kaleido 1.x and requires a locally installed Google 
 
 Pages cover repository activity, contributor insights, code evolution, commit patterns, a project-derived contribution calendar, current LoC and historical churn, repository comparison, languages, files/modules, collaboration, historical trends, exports, and source configuration. Charts can be filtered by repository, contributor, date range, and bot inclusion; repository colors are stable and derived from each configured name.
 
-Switch tabs using the selector above the dashboard. The active tab is stored in the browser URL, the selected section stays the same, and repository/contributor/date/bot filters reset to the new tab defaults. Every chart, data explorer, configuration metadata view, and download is scoped to the active tab. CLI analysis processes all configured tabs, and CLI exports are generated separately for each tab.
+Switch tabs using the selector above the dashboard. The active tab is stored in the browser URL, the selected section stays the same, and repository/contributor/date/bot filters reset to the new tab defaults. Every standard chart, explorer and export is scoped to the active tab; the explicit Project Comparison page is cross-tab. CLI analysis processes all configured tabs, and CLI exports are generated separately for each tab.
 
 The **Issues** and **Pull Requests** pages display dated opening, latest closure, and PR merge events, activity by day, repository and GitHub author, current-state totals, per-repository coverage and filtered CSV/PNG downloads. They respect the active tab, selected repositories, local timezone, date range, and bot filter. Select GitHub authors separately: Git commit identities cannot reliably be mapped to GitHub logins. Current-state totals include all creation dates for the selected authors/repositories and are labeled separately.
 
@@ -180,7 +180,7 @@ CLI CSV/JSON exports include `github_issues`, `github_pull_requests` and their `
 
 ## Limitations
 
-History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. GitHub lifecycle data comes from current issue/PR snapshots, not a full timeline: repeated reopen/close cycles, reviews, review networks, historical state and closing/merging actors are not collected. Branch lifetime and blame ownership remain unimplemented; unavailable data is never inferred. Automatic Git installation depends on an available supported package manager and user approval; Python and Make are separate prerequisites.
+History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. GitHub lifecycle data comes from current issue/PR snapshots, not a full timeline: repeated reopen/close cycles, review networks, historical state and closing/merging actors are not collected; optional PR review-event enrichment is described below. Branch lifetime and blame ownership remain unimplemented; unavailable data is never inferred. Automatic Git installation depends on an available supported package manager and user approval; Python and Make are separate prerequisites.
 
 ## Development verifications
 
@@ -297,3 +297,19 @@ are a lower-bound proxy, not all reverts. Bug issues are GitHub issues currently
 opened in the selected interval (not historical label events). Published release windows count
 ordinary `fix`-labelled commits in the next 30 days only when the full window is selected; windows
 can overlap and commit labels are not verified bugs. Coverage is reported separately.
+
+
+The optional historical size series records physical UTF-8 text lines at first-parent snapshots;
+relative churn divides first-parent additions plus removals by pre-period LoC (undefined for an
+empty baseline). The ordinary all-ref numerator is never mixed with this denominator. Rework
+hotspots group removed-line events by repository and historical path/directory. Project Comparison
+includes 21-day line-weighted survival and rework and date-filtered PR/issue lifecycle events
+when all selected repositories have coverage for that source. Shallow and stale repositories
+are identified; current LoC may include uncommitted tracked changes in local sources.
+
+CLI advanced CSV/JSON reports are generated alongside existing tab exports with scope and
+coverage tables. Cross-tab comparison is explicitly written to `exports/comparison/`, not
+inside an individual tab. CLI uses one common range from the earliest observed history through
+today, with bots included; dashboard downloads reflect their respective page filters. Optional
+provenance and deep GitHub data are local, ignored caches and are omitted from public metadata.
+Review private-repository aggregate exports before sharing.

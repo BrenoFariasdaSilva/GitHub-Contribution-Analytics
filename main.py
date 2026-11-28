@@ -12,7 +12,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from contribution_analytics.advanced_exports import advanced_tables, export_tables, full_history_period
 from contribution_analytics.branding import resolve_branding
+from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import enrich_github
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
@@ -60,7 +62,10 @@ def analyze(args: argparse.Namespace) -> None:
         files.append(repo_files)
         loc.append(current_loc(name, repository, config))
         cache_key = hashlib.sha256(name.encode()).hexdigest()
-        meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json")
+        if config["rework_enabled"] and str(cache_status).startswith("stale"):
+            meta["rework"] = {"state": "unavailable", "reason": "Remote history is stale; refresh before collecting."}
+        else:
+            meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json")
         meta["github"] = collect_github(item, repository, config, status)
         meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"])
         metadata.append(meta)
@@ -100,7 +105,9 @@ def export(args: argparse.Namespace) -> None:
     config = settings(args)
     identity = branding(args)
     paths = []
-    for tab, repositories in repository_tabs(config).items():
+    tabs = repository_tabs(config)
+    start, end = full_history_period(commits, metadata, str(config["timezone"]))
+    for tab, repositories in tabs.items():
         scoped = scope_data(commits, files, loc, metadata, repositories)
         paths.extend(
             export_all(
@@ -108,6 +115,12 @@ def export(args: argparse.Namespace) -> None:
                 github_enabled=config["github_enabled"], repositories=repositories,
             )
         )
+        tables = advanced_tables(*scoped, repositories, config, start, end)
+        paths.extend(export_tables(tab_export_dir(ROOT, config, tab), tables))
+    if "tabs" in config:
+        comparison = compare_tabs(tabs, commits, loc, metadata, start, end, False, str(config["timezone"]),
+                                  rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"])
+        paths.extend(export_tables(ROOT / "exports" / "comparison", {"project_comparison": comparison}))
     print(f"Generated {len(paths)} exports")
 
 

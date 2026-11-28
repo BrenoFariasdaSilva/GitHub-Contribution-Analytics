@@ -52,3 +52,21 @@ def test_survival_censoring():
     assert result.eligible_lines.iloc[0] == 10 and result.survival_pct.iloc[0] == 40
     result = half_life(events, cohorts, coverage, date(2025, 1, 1), date(2025, 1, 10), "UTC", 7)
     assert result.half_life_days.iloc[0] == 2
+
+
+def test_historical_size_and_hotspot(tmp_path):
+    """Historical relative churn uses matching pre-period size; rework uses repository-qualified paths."""
+    import pandas as pd
+
+    from contribution_analytics.rework import historical_sizes, rework_hotspots
+
+    t = 1735689600
+    entry = {"state": "available", "observed_at": t + 10 * 86400,
+             "sizes": [{"at": t, "loc": 10}, {"at": t + 86400, "loc": 12}],
+             "cohorts": [{"at": t, "lines": 10}, {"at": t + 86400, "lines": 4}],
+             "events": [{"at": t + 86400, "origin_at": t, "lines": 2, "path": "src/a.py"}]}
+    result = historical_sizes([{"name": "a", "rework": entry}], ["a"], date(2025, 1, 2), date(2025, 1, 3), "UTC")
+    assert result.start_loc.iloc[0] == 10 and result.end_loc.iloc[0] == 12
+    assert result.relative_churn_start_loc_pct.iloc[0] == 60
+    event = pd.DataFrame([{"repo": "a", **entry["events"][0]}])
+    assert rework_hotspots(event, date(2025, 1, 2), date(2025, 1, 3), "UTC", 7, "directory").directory.iloc[0] == "src"

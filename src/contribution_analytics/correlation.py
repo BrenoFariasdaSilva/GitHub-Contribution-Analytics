@@ -95,6 +95,7 @@ def pr_correlations(metadata: list, repos: list[str], events: pd.DataFrame, coho
     """Join exact merge SHA to first-parent cohorts; missing associations and censored windows stay null."""
     lower, upper = epoch_bounds(start, end, tz)
     by_name = {item["name"]: item.get("github_deep", {}) for item in metadata}
+    repo_meta = {item["name"]: item for item in metadata}
     rows, coverage, bugs, releases = [], [], [], []
     for name in repos:
         entry = by_name.get(name, {})
@@ -133,7 +134,11 @@ def pr_correlations(metadata: list, repos: list[str], events: pd.DataFrame, coho
                 continue
             times = pd.to_datetime(repo_commits.author_date, utc=True)
             until = published + pd.Timedelta(days=30)
-            complete = until.timestamp() < upper and until <= pd.Timestamp.now(tz="UTC")
+            source = repo_meta[name]
+            collected = source.get("analyzed_at")
+            complete = (until.timestamp() <= upper and collected is not None and until <= pd.Timestamp(collected)
+                        and not source.get("is_shallow")
+                        and not str(source.get("cache_status", "")).startswith("stale"))
             fixes = repo_commits[(repo_commits.commit_type == "fix") & ~repo_commits.is_merge.astype(bool)
                                  & (times >= published) & (times < until)]
             releases.append({"repo": name, **r, "fix_commits_30d": int(fixes.sha.nunique()) if complete else None})
