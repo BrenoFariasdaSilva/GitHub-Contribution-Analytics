@@ -42,6 +42,7 @@ from contribution_analytics.metrics import (
 )
 from contribution_analytics.privacy import public_metadata
 from contribution_analytics.rework import provenance_data, recent_rework
+from contribution_analytics.survival import HORIZONS, half_life, survival_table
 from contribution_analytics.workspaces import (
     matching_file_changes,
     repository_tabs,
@@ -656,6 +657,17 @@ elif page == "Churn & Rework":
     if recent.recent_rework_pct.notna().any():
         chart(px.bar(recent, x="repo", y="recent_rework_pct"), "Recently introduced share of removed lines")
     st.download_button("Download recent rework CSV", recent.to_csv(index=False), "recent_rework.csv")
+    st.subheader("Code survival and cohort rework")
+    st.caption("Only introductions with a complete observation window before the selected end and cache snapshot. "
+               "Each horizon can have a different eligible population; the half-life uses a fixed mature population.")
+    survival = survival_table(events, cohorts, coverage, dates[0], dates[1], TIMEZONE, HORIZONS)
+    st.dataframe(survival, hide_index=True)
+    if survival.survival_pct.notna().any():
+        chart(px.line(survival, x="days", y="survival_pct", color="repo", markers=True), "Mature-cohort survival")
+    halves = half_life(events, cohorts, coverage, dates[0], dates[1], TIMEZONE)
+    st.dataframe(halves, hide_index=True)
+    st.download_button("Download survival CSV", survival.to_csv(index=False), "code_survival.csv")
+    st.download_button("Download half-life CSV", halves.to_csv(index=False), "code_half_life.csv")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")

@@ -35,3 +35,20 @@ def test_rework_incremental(tmp_path):
     result = recent_rework(events, coverage, date(2025, 1, 1), date(2025, 1, 4), "UTC", 7)
     assert result.recent_rework_pct.iloc[0] == 100
     assert collect_rework(repo, config, cache)["events"] == second["events"]
+
+
+def test_survival_censoring():
+    """Only fully observed introductions count, and half-life is not invented for surviving cohorts."""
+    import pandas as pd
+
+    from contribution_analytics.survival import half_life, survival_table
+
+    t = 1735689600  # 2025-01-01 UTC
+    cohorts = pd.DataFrame([{"repo": "a", "sha": "x", "at": t, "lines": 10},
+                            {"repo": "a", "sha": "y", "at": t + 8 * 86400, "lines": 20}])
+    events = pd.DataFrame([{"repo": "a", "origin": "x", "origin_at": t, "at": t + 2 * 86400, "lines": 6}])
+    coverage = pd.DataFrame([{"repo": "a", "state": "available", "observed_at": t + 10 * 86400}])
+    result = survival_table(events, cohorts, coverage, date(2025, 1, 1), date(2025, 1, 10), "UTC", [7])
+    assert result.eligible_lines.iloc[0] == 10 and result.survival_pct.iloc[0] == 40
+    result = half_life(events, cohorts, coverage, date(2025, 1, 1), date(2025, 1, 10), "UTC", 7)
+    assert result.half_life_days.iloc[0] == 2

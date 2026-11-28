@@ -271,3 +271,9 @@ all removed lines during the selected period. It is a proxy, not evidence of was
 The contributor/bot filters do not apply to delivered-history provenance. Shallow or nonmonotonic
 histories are unavailable. Incremental cache stores line-origin IDs, not source contents; history
 rewrites/config changes rebuild the cache. It can be large and expensive on initial analysis.
+
+Code survival uses the same provenance: introduced lines surviving at 7, 14, 21, 30, 60 and
+90 days divided by introductions with complete follow-up. Cohort rework is its complement.
+The analysis end and collection snapshot cap follow-up; horizon-specific denominators are shown.
+Half-life uses a fixed population with 90-day follow-up and reports the first elapsed time at
+which at least half the lines have been removed; otherwise it is not reached or unavailable.
