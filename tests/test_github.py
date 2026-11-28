@@ -1,7 +1,6 @@
 """GitHub CLI collection and event analytics tests (no network or credentials)."""
 
 import argparse
-import json
 import subprocess
 from datetime import date
 from types import SimpleNamespace
@@ -152,14 +151,24 @@ def test_event_filters_do_not_confuse_opening_and_closure_dates():
     assert github.snapshot_summary(frame.iloc[:0], [{"state": "unavailable"}], "issues")["closed"] is None
 
 
-def test_real_subprocess_collection_with_fake_gh(tmp_path, monkeypatch):
+@pytest.mark.parametrize("spaced_interpreter", [False, True])
+def test_real_subprocess_collection_with_fake_gh(tmp_path, monkeypatch, spaced_interpreter):
     """Exercise the actual subprocess path, authenticated collection, and multi-page JSON decoding."""
     import os
+    import shlex
     import sys
 
     if os.name == "nt":
         pytest.skip("POSIX executable fixture; Windows command selection tested separately")
+    interpreter = sys.executable
+    if spaced_interpreter:
+        # Exercise a real executable path containing spaces and a shell quote.
+        interpreter_path = tmp_path / "Python's path with spaces" / "python"
+        interpreter_path.parent.mkdir()
+        interpreter_path.symlink_to(sys.executable)
+        interpreter = str(interpreter_path)
     executable = tmp_path / "gh"
+    payload = tmp_path / "fake gh payload.py"
     script = '''import json, os, sys
 assert os.environ["GH_PROMPT_DISABLED"] == "1"
 assert "GH_DEBUG" not in os.environ
@@ -172,7 +181,13 @@ for n in [1, 2]:
     print(json.dumps([{"number": n, "state": "open", "created_at": "2025-01-01T00:00:00Z",
                        "closed_at": None, "merged_at": None, "user": {"login": "alice"}}]))
 '''
-    executable.write_text(f"#!{sys.executable}\n{script}", encoding="utf-8")
+    payload.write_text(script, encoding="utf-8")
+    # Kernel shebang parsing cannot quote an interpreter path containing spaces.
+    # A POSIX shell wrapper preserves the chosen interpreter and every argument.
+    executable.write_text(
+        f'#!/bin/sh\nexec {shlex.quote(interpreter)} {shlex.quote(str(payload))} "$@"\n',
+        encoding="utf-8",
+    )
     executable.chmod(0o755)
     monkeypatch.setattr(github, "gh_executable", lambda _: str(executable))
     monkeypatch.setenv("GH_DEBUG", "api")
