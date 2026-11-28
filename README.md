@@ -281,3 +281,6 @@ which at least half the lines have been removed; otherwise it is not reached or 
 File/module hotspots report ordinary nonbinary changed-line totals, unique commits,
 contributors, additions, deletions and net growth, grouped by repository plus path/directory.
 Historical names are preserved; renames are not retroactively collapsed into one filename.
+
+Churn by Conventional Commit type groups additions, deletions, ordinary commit observations
+and churn share, including nonconventional messages. Message labels are not verified intent.

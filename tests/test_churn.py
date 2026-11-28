@@ -56,3 +56,13 @@ def test_hotspots_repository_identity():
                           "is_binary": [False] * 3, "additions": [2, 4, 100], "deletions": [1, 1, 100]})
     assert hotspots(files).churn.tolist() == [5, 3]
     assert hotspots(files, "directory").repo.tolist() == ["b", "a"]
+
+
+def test_commit_type_churn():
+    """Unknown messages are retained and merge changes are excluded."""
+    from contribution_analytics.churn import churn_by_type
+
+    data = pd.DataFrame({"repo": ["a"] * 3, "sha": ["1", "2", "3"], "is_merge": [False, False, True],
+                         "commit_type": ["fix", "nonconventional", "feat"],
+                         "additions": [10, 2, 100], "deletions": [3, 1, 100]})
+    assert churn_by_type(data).churn.tolist() == [13, 3]

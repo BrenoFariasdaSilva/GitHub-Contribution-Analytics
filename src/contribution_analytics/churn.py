@@ -55,3 +55,17 @@ def concentration(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     ranked["cumulative_share_pct"] = ranked.churn_share_pct.cumsum()
     return ranked, {"largest_share_pct": float(ranked.churn_share_pct.max()) if total else None,
                     "hhi": float((ranked.churn_share_pct / 100).pow(2).sum()) if total else None}
+
+
+def churn_by_type(commits: pd.DataFrame) -> pd.DataFrame:
+    """Group ordinary changes by parsed Conventional Commit type, retaining unknowns."""
+    data = ordinary(commits)
+    columns = ["commit_type", "commits", "additions", "deletions", "churn", "share_pct"]
+    if data.empty:
+        return pd.DataFrame(columns=columns)
+    result = data.groupby("commit_type", dropna=False, as_index=False).agg(
+        commits=("sha", "size"), additions=("additions", "sum"), deletions=("deletions", "sum"))
+    result["churn"] = result.additions + result.deletions
+    total = result.churn.sum()
+    result["share_pct"] = result.churn / total * 100 if total else float("nan")
+    return result.sort_values("churn", ascending=False)

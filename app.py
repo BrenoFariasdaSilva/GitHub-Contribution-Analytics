@@ -28,7 +28,7 @@ from contribution_analytics.charts import (
     png_bytes,
     style_chart,
 )
-from contribution_analytics.churn import churn_by_repository, churn_metrics, concentration
+from contribution_analytics.churn import churn_by_repository, churn_by_type, churn_metrics, concentration
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import load_data
@@ -677,6 +677,14 @@ elif page == "Churn & Rework":
         chart(px.bar(hot.head(25), x="churn", y="label", orientation="h", color="repo"), "Churn hotspots")
     st.dataframe(hot, hide_index=True)
     st.download_button("Download hotspots CSV", hot.to_csv(index=False), "churn_hotspots.csv")
+    st.subheader("Churn by commit type")
+    classified = churn_by_type(filtered)
+    if not classified.empty:
+        chart(px.bar(classified, x="commit_type", y=["additions", "deletions"], barmode="group"),
+              "Churn by Conventional Commit type")
+    st.dataframe(classified, hide_index=True)
+    st.download_button("Download commit-type churn CSV", classified.to_csv(index=False), "churn_by_type.csv")
+    st.caption("Commit subjects are author-supplied labels, not verified classifications of engineering work.")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")
