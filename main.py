@@ -107,7 +107,7 @@ def analyze(args: argparse.Namespace) -> None:
                                                 progress=progress)
         with timed_stage(progress, "code ownership"):
             meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
-                                                   progress=progress)
+                                                   progress=progress, fresh=getattr(args, "fresh", False))
         with timed_stage(progress, "GitHub issues and pull requests"):
             meta["github"] = collect_github(item, repository, config, status)
         for kind in ("issues", "pulls"):

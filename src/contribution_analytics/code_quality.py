@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -61,6 +62,9 @@ def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None]
         head = run_git(repo, "rev-parse", default_ref(repo)).strip()
         rows, parsed, failed, unsupported = [], 0, 0, 0
         signature = fingerprint(["python-ast-v1", str(repo.resolve()), list(sys.version_info)])
+        if ("GIT_REPLACE_REF_BASE" in os.environ
+                or run_git(repo, "for-each-ref", "--format=%(refname)", "refs/replace").strip()):
+            cache = None  # Blob identity is not immutable when Git object replacement is active.
         saved = {} if fresh else read_cache(cache, signature)
         measured = {}
         reused = 0
@@ -74,7 +78,7 @@ def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None]
                     unsupported += 1
                     continue
                 try:
-                    observations = measured.get(oid, saved.get(oid))
+                    observations = measured.get(oid, saved.get(oid)) if cache is not None else None
                     if isinstance(observations, list):
                         reused += 1
                     else:

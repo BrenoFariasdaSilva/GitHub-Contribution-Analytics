@@ -1,8 +1,7 @@
 """Read-only surviving-line attribution on an explicit committed tree."""
 from __future__ import annotations
 
-import hashlib
-import json
+import re
 import subprocess
 from collections import Counter
 from collections.abc import Callable
@@ -12,8 +11,10 @@ from pathlib import Path
 import pandas as pd
 
 from contribution_analytics.blob_reader import BlobReader
+from contribution_analytics.disk_cache import fingerprint, read_cache, write_cache
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import canonical, default_ref, excluded, run_git
+from contribution_analytics.history_cache import file_digest, git_policy
 
 
 def tracked_blobs(repo: Path, head: str):
@@ -40,27 +41,63 @@ def blame_counts(repo: Path, head: str, path: str, aliases: dict) -> Counter:
     return counts
 
 
+def ownership_policy(repo: Path, config: dict) -> str | None:
+    """Disable reuse when an external blame/mailmap policy cannot be fingerprinted safely."""
+    policy = git_policy(repo, run_git)
+    if not policy:
+        return None
+    options = run_git(repo, "config", "--null", "--list").split("\0")
+    if any(option.split("\n", 1)[0].lower().startswith(("mailmap.", "blame.")) for option in options):
+        return None
+    return fingerprint(["ownership-v2", policy, file_digest(repo / ".mailmap"),
+                        config["aliases"], classification_signature(config)])
+
+
+def unchanged_paths(repo: Path, old: str, head: str) -> set[str] | None:
+    """Return changed paths only for proven linear ancestry; merges and rewrites require fresh blame."""
+    if old == head:
+        return set()
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", old):
+        return None
+    try:
+        revisions = [line.split() for line in run_git(repo, "rev-list", "--first-parent", "--parents",
+                                                       f"{old}..{head}").splitlines()]
+        if not revisions or revisions[0][0] != head or any(len(row) != 2 for row in revisions):
+            return None
+        if revisions[-1][1] != old or any(a[1] != b[0] for a, b in zip(revisions, revisions[1:])):
+            return None
+        changed = run_git(repo, "diff-tree", "--stdin", "--no-commit-id", "--name-only", "-r", "-z",
+                          "--no-renames", input_text="\n".join(row[0] for row in revisions) + "\n")
+        return set(changed.split("\0")) - {""}
+    except (RuntimeError, ValueError, OSError):
+        return None
+
+
 def collect_ownership(repo: Path, config: dict, cache: Path,
-                      *, progress: Callable[[str], None] | None = None) -> dict:
-    """Cache committed attribution by repository, resolved head and relevant settings."""
+                      *, progress: Callable[[str], None] | None = None, fresh: bool = False) -> dict:
+    """Reuse unchanged path attribution only across a proven single-parent history extension."""
     if not config.get("ownership_enabled", False):
         return {"state": "disabled", "reason": "Enable ownership_enabled."}
     try:
         if run_git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
             return {"state": "unavailable", "reason": "Full history required for blame attribution."}
         head = run_git(repo, "rev-parse", default_ref(repo)).strip()
-        policy = [str(repo.resolve()), head, config["exclude_dirs"], config["exclude_files"], config["aliases"],
-                  classification_signature(config)]
-        signature = hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()
-        try:
-            saved = json.loads(cache.read_text(encoding="utf-8"))
-            if saved.get("signature") == signature and saved.get("state") == "available":
-                if progress:
-                    progress("using cached blame attribution for unchanged head and settings")
-                return saved
-        except (OSError, ValueError):
-            pass
-        rows, failures = [], 0
+        signature = ownership_policy(repo, config)
+        saved = read_cache(cache, signature) if signature and not fresh else {}
+        old_head = saved.get("head")
+        previous = saved.get("files", {})
+        if not isinstance(previous, dict):
+            previous = {}
+        changed = unchanged_paths(repo, old_head, head) if isinstance(old_head, str) else None
+        if changed is None:
+            previous = {}
+            changed = set()
+        result = saved.get("result", {})
+        if old_head == head and result.get("state") == "available":
+            if progress:
+                progress("using cached blame attribution for unchanged head and settings")
+            return result
+        rows, entries, failures, reused, computed = [], {}, 0, 0, 0
         with BlobReader(repo) as reader:
             for index, (mode, oid, path) in enumerate(tracked_blobs(repo, head), 1):
                 if progress and (index == 1 or index % 100 == 0):
@@ -68,22 +105,31 @@ def collect_ownership(repo: Path, config: dict, cache: Path,
                 if excluded(path, config):
                     continue
                 try:
-                    lines = reader.lines(oid, mode)
-                    if not lines:
-                        continue
-                    counts = blame_counts(repo, head, path, config["aliases"])
-                    if sum(counts.values()) != len(lines):
-                        raise ValueError("Blame coverage mismatch")
-                    rows.extend({"path": path, "contributor": name, "lines": count} for name, count in counts.items())
+                    cached = previous.get(path)
+                    if (path not in changed and isinstance(cached, dict) and cached.get("oid") == oid
+                            and isinstance(cached.get("records"), list)):
+                        records = cached["records"]
+                        reused += 1
+                    else:
+                        computed += 1
+                        lines = reader.lines(oid, mode)
+                        counts = blame_counts(repo, head, path, config["aliases"]) if lines else Counter()
+                        if sum(counts.values()) != len(lines):
+                            raise ValueError("Blame coverage mismatch")
+                        records = [{"path": path, "contributor": name, "lines": count}
+                                   for name, count in counts.items()]
+                    entries[path] = {"oid": oid, "records": records}
+                    rows.extend(records)
                 except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
                     failures += 1
         state = "partial" if rows and failures else "unavailable" if failures else "available"
         result = {"signature": signature, "state": state, "head": head, "records": rows, "failed_files": failures,
                   "fetched_at": datetime.now(timezone.utc).isoformat(), "reason": f"{failures} files failed."}
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        temporary = cache.with_suffix(".tmp")
-        temporary.write_text(json.dumps(result), encoding="utf-8")
-        temporary.replace(cache)
+        if signature and not write_cache(cache, signature, {"head": head, "files": entries,
+                                                            "result": result}) and progress:
+            progress("Blame cache could not be saved; results still collected.")
+        if progress:
+            progress(f"blame: {reused} unchanged files reused, {computed} processed, {failures} failed")
         return result
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
         return {"state": "unavailable", "reason": "Could not collect committed line attribution."}
