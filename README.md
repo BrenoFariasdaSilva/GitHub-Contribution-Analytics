@@ -351,3 +351,6 @@ GNU Make is never required with these launchers.
 Open Metric Definitions for the metric-family catalog, history coverage and optional collector settings.
 New research tables share a calculation registry between UI and CSV/JSON exports. Their scopes,
 prerequisites and coverage states are explicit; unavailable data is not zero.
+
+Issue lifecycle tables summarize observed latest-closure durations and open age at snapshot time.
+The net latest-event count is not a reconstructed historical backlog (reopen timelines are absent).

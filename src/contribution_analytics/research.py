@@ -10,6 +10,7 @@ import pandas as pd
 from contribution_analytics.change_size import change_sizes
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
+from contribution_analytics.lifecycle import issue_lifecycle
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,11 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('issue_lifecycle', 'Issue lifecycle and backlog age', 'Issues',
+               'Latest closure duration quantiles, opening/closure counts and current open age.',
+               'Closure dates selected; open age at snapshot; ignores Git author filter', issue_lifecycle,
+               requires=('github_enabled',), source='GitHub',
+               coverage_key='github.issues', chart=('repo', 'resolution_median_hours')),
     MetricSpec('change_size_distribution', 'Change-size distribution', 'Git Commits',
                'Ordinary additions + deletions; linear quantiles and file entropy.',
                'Selected commits; 500-line large-change threshold', change_sizes,
