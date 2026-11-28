@@ -112,6 +112,10 @@ except FileNotFoundError:
     st.error("No processed data. Run `python main.py analyze --repo all` first.")
     st.stop()
 
+if any(item.get("history_scope", "all_refs") != CONFIG["history_scope"] for item in all_metadata):
+    st.error("Cached history scope differs from settings. Run `make analyze` for all repositories.")
+    st.stop()
+
 pages = [
     "Overview",
     "Contributions Calendar",
@@ -1106,7 +1110,7 @@ else:
             "repositories": public_metadata(metadata),
             "github": {kind: snapshot_data(metadata, selected_repos, kind, CONFIG["github_enabled"])[1]
                        for kind in KINDS},
-            "scope": "Local Git refs (--all), unique SHAs, ordinary-commit numstat churn; "
+            "scope": f"Git scope {CONFIG['history_scope']}, unique SHAs, ordinary-commit numstat churn; "
             "current LoC from Git-tracked files.",
         }
     )

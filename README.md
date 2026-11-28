@@ -326,6 +326,12 @@ architectures are required. `AUTO_INSTALL_CHROME=0` disables the optional downlo
 `CHROME_INSTALL_APPROVED=1` pre-approves it. A missing browser does not block Git analytics.
 Use `BROWSER_PATH` for a supported manually installed browser. Authentication is always explicit.
 
+### Git history scope
+
+Set `history_scope` to `all_refs` (legacy default), `default_branch`, `head`, or `first_parent`.
+Reanalyze every repository after changing scope. Ordinary numstat excludes merges even in
+first-parent mode; delivered-tree line provenance remains its separate default-ref model.
+
 For a machine without Python, run `sh scripts/bootstrap.sh` on supported POSIX systems or
 `powershell -File scripts/bootstrap.ps1` on Windows. These entry points offer an OS package-manager
 installation, verify Python >= 3.12, then use the portable pipeline. Review the command before approval;

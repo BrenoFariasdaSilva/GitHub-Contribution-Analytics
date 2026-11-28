@@ -121,13 +121,18 @@ def numstat_records(body: str, config: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def analyze_repo(
-    name: str, repo: Path, config: dict[str, Any], ref: str = "--all"
+    name: str, repo: Path, config: dict[str, Any], ref: str | None = None
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Extract unique commits and changed files from an arbitrary Git repository."""
     if not (repo / ".git").exists():
         raise ValueError(f"Not a Git repository: {repo}")
     fmt = FIELD.join(["%H", "%P", "%an", "%ae", "%cn", "%ce", "%aI", "%cI", "%s", "%D"])
-    raw = run_git(repo, "log", ref, "--date=iso-strict", f"--format={RECORD}{fmt}",
+    scope = config.get("history_scope", "all_refs")
+    args = [ref] if ref is not None else {
+        "all_refs": ["--all"], "default_branch": [default_ref(repo)], "head": ["HEAD"],
+        "first_parent": ["--first-parent", default_ref(repo)],
+    }[scope]
+    raw = run_git(repo, "log", *args, "--date=iso-strict", f"--format={RECORD}{fmt}",
                   "--no-diff-merges", "-M", "--numstat", "-z")
     chunks = [chunk for chunk in raw.split(RECORD) if chunk.strip()]
     commits: list[dict[str, Any]] = []
@@ -190,6 +195,8 @@ def analyze_repo(
         "default_ref": default_ref(repo),
         "refs": refs,
         "is_shallow": run_git(repo, "rev-parse", "--is-shallow-repository").strip() == "true",
+        "history_scope": scope if ref is None else "explicit_ref",
+        "history_ref": args[-1],
         "churn_schema": 2,
         "analyzed_at": datetime.now().astimezone().isoformat(),
     }

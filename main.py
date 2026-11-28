@@ -103,6 +103,8 @@ def export(args: argparse.Namespace) -> None:
     """Generate public-facing exports from the local analysis cache."""
     commits, files, loc, metadata = load_data(ROOT / "data" / "processed")
     config = settings(args)
+    if any(item.get("history_scope", "all_refs") != config["history_scope"] for item in metadata):
+        raise RuntimeError("History scope changed; analyze all repositories before exporting.")
     identity = branding(args)
     paths = []
     tabs = repository_tabs(config)

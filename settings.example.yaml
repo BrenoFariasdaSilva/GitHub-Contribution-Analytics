@@ -36,3 +36,6 @@ rework_enabled: false
 
 # Optional read-only PR details/reviews, bug-labelled issues and releases.
 github_deep_enabled: false
+
+# all_refs, default_branch, head, or first_parent (ordinary commit churn still excludes merges).
+history_scope: all_refs

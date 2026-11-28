@@ -119,4 +119,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     config.setdefault("github_deep_enabled", False)
     if not isinstance(config["github_deep_enabled"], bool):
         raise ValueError("github_deep_enabled must be a YAML boolean")
+    config.setdefault("history_scope", "all_refs")
+    if config["history_scope"] not in ("all_refs", "default_branch", "head", "first_parent"):
+        raise ValueError("Invalid history_scope; choose all_refs, default_branch, head or first_parent")
     return config
