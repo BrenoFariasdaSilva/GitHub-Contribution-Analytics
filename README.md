@@ -332,6 +332,13 @@ Set `history_scope` to `all_refs` (legacy default), `default_branch`, `head`, or
 Reanalyze every repository after changing scope. Ordinary numstat excludes merges even in
 first-parent mode; delivered-tree line provenance remains its separate default-ref model.
 
+### File classification
+
+`file_scope: all` preserves legacy inclusion. Choose `source` or `source_and_tests` to exclude
+non-source/generated paths consistently in numstat, current LoC and provenance. Extend
+`generated_patterns` with filename/path globs. Classification is heuristic and rename crossings
+are excluded from ordinary churn if either side is excluded. Reanalyze after changing settings.
+
 For a machine without Python, run `sh scripts/bootstrap.sh` on supported POSIX systems or
 `powershell -File scripts/bootstrap.ps1` on Windows. These entry points offer an OS package-manager
 installation, verify Python >= 3.12, then use the portable pipeline. Review the command before approval;

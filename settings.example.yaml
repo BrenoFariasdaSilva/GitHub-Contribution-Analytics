@@ -39,3 +39,7 @@ github_deep_enabled: false
 
 # all_refs, default_branch, head, or first_parent (ordinary commit churn still excludes merges).
 history_scope: all_refs
+
+# all (legacy), source, or source_and_tests. Generated patterns are case-insensitive globs.
+file_scope: all
+generated_patterns: []

@@ -33,6 +33,7 @@ from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import pr_correlations, spearman_size_rework
 from contribution_analytics.feature_status import feature_status, missing_settings, settings_yaml
+from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import load_data
 from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
 from contribution_analytics.hotspots import hotspots as churn_hotspots
@@ -112,8 +113,11 @@ except FileNotFoundError:
     st.error("No processed data. Run `python main.py analyze --repo all` first.")
     st.stop()
 
-if any(item.get("history_scope", "all_refs") != CONFIG["history_scope"] for item in all_metadata):
-    st.error("Cached history scope differs from settings. Run `make analyze` for all repositories.")
+if any((item.get("history_scope", "all_refs") != CONFIG["history_scope"]
+        or item.get("file_classification", classification_signature({"exclude_dirs": CONFIG["exclude_dirs"],
+                    "exclude_files": CONFIG["exclude_files"]})) != classification_signature(CONFIG))
+       for item in all_metadata):
+    st.error("Cached history/file scope differs from settings. Run `make analyze` for all repositories.")
     st.stop()
 
 pages = [

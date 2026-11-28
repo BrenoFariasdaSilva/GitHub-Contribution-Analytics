@@ -9,6 +9,8 @@ from typing import Any
 
 import pandas as pd
 
+from contribution_analytics.file_classification import classification_signature, classify_path
+
 RECORD = "\x1e"
 FIELD = "\x1f"
 CONVENTIONAL = re.compile(
@@ -76,7 +78,11 @@ def classify_language(path: str) -> str:
 def excluded(path: str, config: dict[str, Any]) -> bool:
     """Return whether a configured path exclusion covers a repository path."""
     pieces = Path(path).parts
-    return any(part in config["exclude_dirs"] for part in pieces) or Path(path).name in config["exclude_files"]
+    category = classify_path(path, config.get("generated_patterns", []))
+    scope = config.get("file_scope", "all")
+    return (any(part in config["exclude_dirs"] for part in pieces) or Path(path).name in config["exclude_files"]
+            or scope == "source" and category != "source"
+            or scope == "source_and_tests" and category not in {"source", "test"})
 
 
 def parse_numstat(lines: list[str]) -> tuple[int, int, int, list[str]]:
@@ -185,7 +191,9 @@ def analyze_repo(
             path = row["path"]
             files.append({**row, "repo": name, "sha": values[0], "author_date": values[6],
                           "contributor": author, "directory": str(Path(path).parent),
-                          "language": classify_language(path), "is_merge": item["is_merge"]})
+                          "language": classify_language(path),
+                          "file_category": classify_path(path, config.get("generated_patterns", [])),
+                          "is_merge": item["is_merge"]})
     refs = run_git(
         repo, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes", "refs/tags"
     ).splitlines()
@@ -195,6 +203,7 @@ def analyze_repo(
         "default_ref": default_ref(repo),
         "refs": refs,
         "is_shallow": run_git(repo, "rev-parse", "--is-shallow-repository").strip() == "true",
+        "file_classification": classification_signature(config),
         "history_scope": scope if ref is None else "explicit_ref",
         "history_ref": args[-1],
         "churn_schema": 2,
@@ -206,7 +215,7 @@ def analyze_repo(
         "scope", "breaking", "additions", "deletions", "binary_files", "files_changed", "reverts_sha",
     ]
     file_columns = ["repo", "sha", "author_date", "contributor", "path", "directory", "language", "is_merge",
-                    "previous_path", "additions", "deletions", "is_binary"]
+                    "previous_path", "additions", "deletions", "is_binary", "file_category"]
     return pd.DataFrame(commits, columns=commit_columns), pd.DataFrame(files, columns=file_columns), meta
 
 
@@ -232,13 +241,15 @@ def current_loc(name: str, repo: Path, config: dict[str, Any]) -> pd.DataFrame:
                 "path": raw_path,
                 "directory": str(Path(raw_path).parent),
                 "language": classify_language(raw_path),
+                "file_category": classify_path(raw_path, config.get("generated_patterns", [])),
                 "physical_loc": len(lines),
                 "nonempty_loc": len(nonempty),
                 "blank_loc": len(lines) - len(nonempty),
                 "comment_loc": comments,
             }
         )
-    columns = ["repo", "path", "directory", "language", "physical_loc", "nonempty_loc", "blank_loc", "comment_loc"]
+    columns = ["repo", "path", "directory", "language", "physical_loc", "nonempty_loc", "blank_loc", "comment_loc",
+               "file_category"]
     return pd.DataFrame(rows, columns=columns)
 
 

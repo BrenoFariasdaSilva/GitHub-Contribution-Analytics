@@ -122,4 +122,10 @@ def load_config(path: str | Path) -> dict[str, Any]:
     config.setdefault("history_scope", "all_refs")
     if config["history_scope"] not in ("all_refs", "default_branch", "head", "first_parent"):
         raise ValueError("Invalid history_scope; choose all_refs, default_branch, head or first_parent")
+    config.setdefault("file_scope", "all")
+    if config["file_scope"] not in ("all", "source", "source_and_tests"):
+        raise ValueError("Invalid file_scope")
+    patterns = config.setdefault("generated_patterns", [])
+    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
+        raise ValueError("generated_patterns must be a list of glob strings")
     return config

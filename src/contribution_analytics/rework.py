@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import default_ref, excluded, run_git
 
 VERSION = 2
@@ -57,7 +58,8 @@ def collect_rework(repo: Path, config: dict, cache: Path) -> dict:
         history = [line.split(" ", 1) for line in run_git(
             repo, "log", "--first-parent", "--reverse", "--format=%H %ct", ref).splitlines()]
         fingerprint = hashlib.sha256(json.dumps([VERSION, str(repo.resolve()), sorted(config["exclude_dirs"]),
-                                                sorted(config["exclude_files"])], sort_keys=True).encode()).hexdigest()
+                                                sorted(config["exclude_files"]), classification_signature(config)],
+                                               sort_keys=True).encode()).hexdigest()
         state = {"fingerprint": fingerprint, "head": None, "paths": {}, "dates": {},
                  "cohorts": [], "events": [], "sizes": []}
         try:

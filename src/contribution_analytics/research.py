@@ -8,6 +8,7 @@ from datetime import date
 import pandas as pd
 
 from contribution_analytics.feature_status import missing_settings
+from contribution_analytics.file_classification import classified_loc
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,12 @@ class MetricSpec:
     chart: tuple[str, str] | None = None
 
 
-SPECS: tuple[MetricSpec, ...] = ()
+SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec("classified_loc", "Current file categories", "Lines of Code",
+               "Physical LoC and distinct paths by heuristic file class.",
+               "Current readable tracked files; selected repository scope", classified_loc,
+               chart=("file_category", "physical_loc")),
+)
 
 # Legacy families remain defined here as well as their detailed README formulae.
 CORE_DEFINITIONS = (

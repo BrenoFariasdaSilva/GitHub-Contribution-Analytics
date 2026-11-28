@@ -17,6 +17,7 @@ from contribution_analytics.branding import resolve_branding
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import enrich_github
+from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
 from contribution_analytics.github import collect_github, github_status
 from contribution_analytics.metrics import export_all
@@ -103,8 +104,11 @@ def export(args: argparse.Namespace) -> None:
     """Generate public-facing exports from the local analysis cache."""
     commits, files, loc, metadata = load_data(ROOT / "data" / "processed")
     config = settings(args)
-    if any(item.get("history_scope", "all_refs") != config["history_scope"] for item in metadata):
-        raise RuntimeError("History scope changed; analyze all repositories before exporting.")
+    if any((item.get("history_scope", "all_refs") != config["history_scope"]
+        or item.get("file_classification", classification_signature({"exclude_dirs": config["exclude_dirs"],
+                    "exclude_files": config["exclude_files"]})) != classification_signature(config))
+       for item in metadata):
+        raise RuntimeError("History/file scope changed; analyze all repositories before exporting.")
     identity = branding(args)
     paths = []
     tabs = repository_tabs(config)
