@@ -12,6 +12,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from contribution_analytics.actions import collect_actions
 from contribution_analytics.advanced_exports import advanced_tables, export_tables, full_history_period
 from contribution_analytics.branding import resolve_branding
 from contribution_analytics.comparison import compare_tabs
@@ -71,6 +72,7 @@ def analyze(args: argparse.Namespace) -> None:
         meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json")
         meta["github"] = collect_github(item, repository, config, status)
         meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"])
+        meta["actions"] = collect_actions(meta["github"], config["github_enabled"] and config["github_actions_enabled"])
         metadata.append(meta)
         for kind in ("issues", "pulls"):
             result = meta["github"][kind]

@@ -144,6 +144,7 @@ pages = [
     "Churn & Rework",
     "Commit Patterns",
     "Metric Definitions",
+    "CI / CD",
 ]
 available_repos = sorted(TABS[active_tab], key=str.casefold)
 available_people = sorted(commits.contributor.dropna().unique())
@@ -157,6 +158,10 @@ known_dates = local_dates.dropna().tolist()
 for kind in KINDS:
     github_records, _ = snapshot_data(metadata, available_repos, kind, CONFIG["github_enabled"])
     known_dates.extend(github_events(github_records, kind, TIMEZONE).date.tolist())
+if CONFIG["github_enabled"] and CONFIG["github_actions_enabled"]:
+    for item in metadata:
+        known_dates.extend(pd.Timestamp(row["created_at"]).tz_convert(TIMEZONE).date()
+                           for row in item.get("actions", {}).get("records", []))
 today = pd.Timestamp.now(tz=TIMEZONE).date()
 if CONFIG["rework_enabled"]:
     for item in metadata:
@@ -572,7 +577,7 @@ if not selected_repos and page != "Project Comparison":
 if filtered.empty and page not in {
     "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
     "Churn & Rework", "Project Comparison", "Code Ownership", "Metric Definitions",
-    "Collaboration"
+    "Collaboration", "CI / CD"
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
@@ -1068,6 +1073,9 @@ elif page == "Data Explorer":
         f"{download_slug}-filtered_commits.csv" if "tabs" in CONFIG else "filtered_commits.csv",
         "text/csv",
     )
+elif page == "CI / CD":
+    st.title("GitHub Actions reliability")
+    st.caption("Latest retained run attempts; elapsed-time metrics are proxies, not job execution minutes.")
 elif page == "Metric Definitions":
     st.title("Metric definitions and coverage")
     st.dataframe(definitions(), hide_index=True, width="stretch")

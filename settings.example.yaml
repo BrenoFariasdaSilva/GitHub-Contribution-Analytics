@@ -43,3 +43,6 @@ history_scope: all_refs
 # all (legacy), source, or source_and_tests. Generated patterns are case-insensitive globs.
 file_scope: all
 generated_patterns: []
+
+# Optional retained GitHub Actions workflow-run metrics (requires github_enabled).
+github_actions_enabled: false

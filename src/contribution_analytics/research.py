@@ -7,6 +7,7 @@ from datetime import date
 
 import pandas as pd
 
+from contribution_analytics.actions import action_metrics
 from contribution_analytics.anomalies import churn_anomalies
 from contribution_analytics.change_size import change_sizes
 from contribution_analytics.collaboration import review_network, shared_files
@@ -59,6 +60,11 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('github_actions', 'Workflow reliability and reruns', 'CI / CD',
+               'Latest success/failure/timeout share, rerun share, queue and elapsed-time proxies.',
+               'Retained runs created in period; latest attempt; ignores author and bot filters', action_metrics,
+               requires=('github_enabled', 'github_actions_enabled'), source='GitHub',
+               coverage_key='actions', chart=('workflow_id', 'success_pct')),
     MetricSpec('ownership_files', 'File-level ownership concentration', 'Code Ownership',
                'Primary attributed contributor, contributor count and HHI per file.',
                'Current committed default ref; ignores date, contributor and bot filters', ownership_files,

@@ -342,6 +342,13 @@ are excluded from ordinary churn if either side is excluded. Reanalyze after cha
 Enable `ownership_enabled: true` for committed default-ref surviving-line attribution.
 Results are cached by head and settings; blame attribution is not architectural ownership.
 
+### GitHub Actions analytics
+
+Set `github_actions_enabled: true` and `github_enabled: true`; authenticate gh and refresh.
+Actions reads retained workflow-run records and uses latest attempt metadata. Success rates
+exclude neutral/skipped/cancelled conclusions; elapsed time uses updated_at as a proxy.
+No job logs, deployment claims or flaky-test claims are collected.
+
 For a machine without Python, run `sh scripts/bootstrap.sh` on supported POSIX systems or
 `powershell -File scripts/bootstrap.ps1` on Windows. These entry points offer an OS package-manager
 installation, verify Python >= 3.12, then use the portable pipeline. Review the command before approval;

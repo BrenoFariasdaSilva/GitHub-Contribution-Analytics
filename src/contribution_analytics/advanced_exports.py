@@ -40,6 +40,8 @@ def full_history_period(commits: pd.DataFrame, metadata: list, tz: str):
         for kind in ("issues", "pulls"):
             for row in item.get("github", {}).get(kind, {}).get("records", []):
                 dates.append(pd.Timestamp(row["created_at"]).tz_convert(tz).date())
+        for row in item.get("actions", {}).get("records", []):
+            dates.append(pd.Timestamp(row["created_at"]).tz_convert(tz).date())
         for row in item.get("github_deep", {}).get("releases", []):
             dates.append(pd.Timestamp(row["published_at"]).tz_convert(tz).date())
     return min(dates), today

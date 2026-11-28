@@ -131,4 +131,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     config.setdefault("ownership_enabled", False)
     if not isinstance(config["ownership_enabled"], bool):
         raise ValueError("ownership_enabled must be a YAML boolean")
+    config.setdefault("github_actions_enabled", False)
+    if not isinstance(config["github_actions_enabled"], bool):
+        raise ValueError("github_actions_enabled must be a YAML boolean")
     return config

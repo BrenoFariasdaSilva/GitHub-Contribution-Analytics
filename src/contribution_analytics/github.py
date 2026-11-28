@@ -89,9 +89,10 @@ def github_status(enabled: bool = True) -> dict[str, str]:
     return {"state": "unavailable", "reason": "GitHub authentication unavailable; run make gh-login."}
 
 
-def api_pages(endpoint: str) -> list[dict[str, Any]]:
+def api_pages(endpoint: str, *, jq: str | None = None) -> list[dict[str, Any]]:
     """Fetch every REST page; reject errors and malformed or truncated responses in full."""
-    result = gh_run("api", "--hostname", "github.com", "--method", "GET", "--paginate", endpoint)
+    options = ["--jq", jq] if jq else []
+    result = gh_run("api", "--hostname", "github.com", "--method", "GET", "--paginate", *options, endpoint)
     if result.returncode:
         # Do not expose raw stderr (URLs, private data or credentials may be present).
         stderr = result.stderr.lower()
