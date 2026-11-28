@@ -33,6 +33,7 @@ from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.git import load_data
 from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
+from contribution_analytics.hotspots import hotspots as churn_hotspots
 from contribution_analytics.metrics import (
     commit_daily,
     contribution_streaks,
@@ -367,7 +368,7 @@ def all_figures(
         figures,
         "Largest source directories",
         px.bar(
-            loc_data.groupby("directory", as_index=False).physical_loc.sum().nlargest(25, "physical_loc"),
+            loc_data.groupby(["repo", "directory"], as_index=False).physical_loc.sum().nlargest(25, "physical_loc"),
             x="physical_loc",
             y="directory",
             orientation="h",
@@ -412,10 +413,10 @@ def all_figures(
         "Historical file-change activity by language",
         px.histogram(files_data, x="language", color="contributor", barmode="stack"),
     )
-    hotspots = files_data.groupby(["path", "directory"], as_index=False).agg(
+    hotspots = files_data.groupby(["repo", "path", "directory"], as_index=False).agg(
         commits=("sha", "nunique"), contributors=("contributor", "nunique")
     )
-    module = files_data.groupby("directory", as_index=False).agg(
+    module = files_data.groupby(["repo", "directory"], as_index=False).agg(
         changes=("sha", "nunique"), contributors=("contributor", "nunique")
     )
     add_figure(
@@ -668,6 +669,14 @@ elif page == "Churn & Rework":
     st.dataframe(halves, hide_index=True)
     st.download_button("Download survival CSV", survival.to_csv(index=False), "code_survival.csv")
     st.download_button("Download half-life CSV", halves.to_csv(index=False), "code_half_life.csv")
+    st.subheader("File and module churn hotspots")
+    level = st.radio("Hotspot level", ["path", "directory"], horizontal=True)
+    hot = churn_hotspots(filtered_files, level)
+    if not hot.empty:
+        hot["label"] = hot.repo + ": " + hot[level]
+        chart(px.bar(hot.head(25), x="churn", y="label", orientation="h", color="repo"), "Churn hotspots")
+    st.dataframe(hot, hide_index=True)
+    st.download_button("Download hotspots CSV", hot.to_csv(index=False), "churn_hotspots.csv")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")
@@ -686,7 +695,7 @@ elif page == "Code Evolution":
         px.bar(churn_by_repo, x="repo", y="churn", color="repo", color_discrete_map=color),
         "Historical churn by repository",
     )
-    hotspots = filtered_files.groupby(["path", "directory"], as_index=False).agg(
+    hotspots = filtered_files.groupby(["repo", "path", "directory"], as_index=False).agg(
         commits=("sha", "nunique"), contributors=("contributor", "nunique")
     )
     chart(
@@ -827,7 +836,7 @@ elif page == "Lines of Code":
     )
     chart(
         px.bar(
-            filtered_loc.groupby("directory", as_index=False).physical_loc.sum().nlargest(25, "physical_loc"),
+            filtered_loc.groupby(["repo", "directory"], as_index=False).physical_loc.sum().nlargest(25, "physical_loc"),
             x="physical_loc",
             y="directory",
             orientation="h",
@@ -897,14 +906,14 @@ elif page == "Languages":
     )
 elif page == "Files and Modules":
     st.title("Files and modules")
-    hotspots = filtered_files.groupby(["path", "directory"], as_index=False).agg(
+    hotspots = filtered_files.groupby(["repo", "path", "directory"], as_index=False).agg(
         commits=("sha", "nunique"), contributors=("contributor", "nunique")
     )
     chart(
         px.bar(hotspots.nlargest(25, "commits"), x="commits", y="path", color="contributors", orientation="h"),
         "Most frequently changed files",
     )
-    module = filtered_files.groupby("directory", as_index=False).agg(
+    module = filtered_files.groupby(["repo", "directory"], as_index=False).agg(
         changes=("sha", "nunique"), contributors=("contributor", "nunique")
     )
     chart(

@@ -277,3 +277,7 @@ Code survival uses the same provenance: introduced lines surviving at 7, 14, 21,
 The analysis end and collection snapshot cap follow-up; horizon-specific denominators are shown.
 Half-life uses a fixed population with 90-day follow-up and reports the first elapsed time at
 which at least half the lines have been removed; otherwise it is not reached or unavailable.
+
+File/module hotspots report ordinary nonbinary changed-line totals, unique commits,
+contributors, additions, deletions and net growth, grouped by repository plus path/directory.
+Historical names are preserved; renames are not retroactively collapsed into one filename.

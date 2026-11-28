@@ -45,3 +45,14 @@ def test_comparison_coverage():
     result = compare_tabs({"A": ["a"], "B": ["b"]}, data, loc, [{"name": "a", "churn_schema": 2}],
                           date(2025, 1, 1), date(2025, 1, 2), True, "UTC")
     assert result.churn.iloc[0] == 15 and pd.isna(result.churn.iloc[1])
+
+
+def test_hotspots_repository_identity():
+    """Same path in two repositories remains separate; binaries and merges do not add churn."""
+    from contribution_analytics.hotspots import hotspots
+
+    files = pd.DataFrame({"repo": ["a", "b", "a"], "path": ["x.py"] * 3, "directory": ["."] * 3,
+                          "sha": ["x", "x", "m"], "contributor": ["u"] * 3, "is_merge": [False, False, True],
+                          "is_binary": [False] * 3, "additions": [2, 4, 100], "deletions": [1, 1, 100]})
+    assert hotspots(files).churn.tolist() == [5, 3]
+    assert hotspots(files, "directory").repo.tolist() == ["b", "a"]
