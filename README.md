@@ -358,3 +358,7 @@ The net latest-event count is not a reconstructed historical backlog (reopen tim
 PR lifecycle and review tables include merged/resolved shares, cycle and review duration quantiles,
 size and unreviewed-merge proportions for observed reviews. Approval times describe submitted
 review events, not branch-protection satisfaction; change-request counts are not revision rounds.
+
+Temporal file and directory coupling uses repository-local ordinary commit sets, Jaccard and
+conditional probabilities. A pair needs at least two co-changes. Commits touching over 100
+entities are excluded from both numerator and denominator; cross-repository coupling is not inferred.

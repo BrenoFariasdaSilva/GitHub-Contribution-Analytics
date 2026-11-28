@@ -8,6 +8,7 @@ from datetime import date
 import pandas as pd
 
 from contribution_analytics.change_size import change_sizes
+from contribution_analytics.coupling import module_coupling, temporal_coupling
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
 from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
@@ -54,6 +55,14 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec("module_coupling", "Temporal module coupling", "Files and Modules",
+               "Co-change, Jaccard and conditional probabilities at directory level.",
+               "Selected ordinary commits; exclude commits touching over 100 directories", module_coupling),
+    MetricSpec('temporal_coupling', 'Temporal file coupling', 'Files and Modules',
+               'Co-change count, Jaccard and conditional probabilities; minimum support two.',
+               'Ordinary commits; exclude commits touching over 100 paths; repository-local', temporal_coupling,
+               requires=(), source='Git',
+               coverage_key=None, chart=None),
     MetricSpec('pr_review_lifecycle', 'Pull request review lifecycle', 'Pull Requests',
                'PR size, submitted review and approval duration quantiles with coverage counts.',
                'Merged PRs only; latest approvals are observations, not policy approval state', pr_review_lifecycle,
