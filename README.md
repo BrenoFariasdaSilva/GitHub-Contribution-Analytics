@@ -332,3 +332,9 @@ installation, verify Python >= 3.12, then use the portable pipeline. Review the 
 `PYTHON_INSTALL_APPROVED=1` is the explicit noninteractive approval. Distribution package availability,
 network access, platform support and privileges vary; unsupported systems receive manual instructions.
 GNU Make is never required with these launchers.
+
+### Metric definitions and coverage
+
+Open Metric Definitions for the metric-family catalog, history coverage and optional collector settings.
+New research tables share a calculation registry between UI and CSV/JSON exports. Their scopes,
+prerequisites and coverage states are explicit; unavailable data is not zero.

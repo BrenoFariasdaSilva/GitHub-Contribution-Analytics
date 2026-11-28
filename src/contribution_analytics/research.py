@@ -1,0 +1,136 @@
+"""Shared definitions and execution contract for reproducible research tables."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import date
+
+import pandas as pd
+
+from contribution_analytics.feature_status import missing_settings
+
+
+@dataclass(frozen=True)
+class MetricContext:
+    """Explicit inputs and selected population shared by UI and exports."""
+
+    commits: pd.DataFrame
+    files: pd.DataFrame
+    loc: pd.DataFrame
+    metadata: list[dict]
+    repositories: list[str]
+    config: dict
+    start: date
+    end: date
+    humans_only: bool = False
+
+    @property
+    def timezone(self) -> str:
+        """Configured calendar timezone."""
+        return str(self.config["timezone"])
+
+
+@dataclass(frozen=True)
+class MetricSpec:
+    """Definition, scope, prerequisites and calculation of one metric table."""
+
+    key: str
+    title: str
+    page: str
+    definition: str
+    scope: str
+    calculate: Callable[[MetricContext], pd.DataFrame]
+    requires: tuple[str, ...] = ()
+    source: str = "Git"
+    coverage_key: str | None = None
+    chart: tuple[str, str] | None = None
+
+
+SPECS: tuple[MetricSpec, ...] = ()
+
+# Legacy families remain defined here as well as their detailed README formulae.
+CORE_DEFINITIONS = (
+    ("Commit activity", "Distinct SHAs; ordinary churn uses repository/SHA observations.", "Authored Git dates"),
+    ("Physical LoC", "Readable tracked text lines, including blanks/comments.", "Current working tree"),
+    ("Churn", "Additions + deletions; ordinary non-merge commits.", "Selected Git history"),
+    ("Relative churn", "Churn / reference LoC; undefined for zero denominator.", "Current or first-parent scope"),
+    ("Churn concentration", "Sum of squared repository shares (HHI).", "Selected repository observations"),
+    ("Recent rework", "Recent removed lines / all removed lines.", "Default-ref first-parent provenance"),
+    ("Mature survival", "Surviving lines / introductions with complete horizon.",
+     "Default-ref first-parent provenance"),
+    ("GitHub activity", "Opened, latest closure and merge events.", "Authenticated API snapshot"),
+    ("PR correlation", "Spearman association of PR size and mature-cohort rework.", "Exact merge SHA match"),
+)
+
+
+def definitions() -> pd.DataFrame:
+    """Describe available metric families without claiming availability."""
+    rows = [{"metric": name, "definition": formula, "scope": scope, "source": "Existing analytics"}
+            for name, formula, scope in CORE_DEFINITIONS]
+    rows.extend({"metric": spec.title, "definition": spec.definition, "scope": spec.scope,
+                 "source": spec.source, "requires": ", ".join(spec.requires)} for spec in SPECS)
+    return pd.DataFrame(rows)
+
+
+def collection_coverage(ctx: MetricContext, key: str) -> pd.DataFrame:
+    """Distinguish missing cache, disabled collector, failed and available repository snapshots."""
+    by_repo = {item["name"]: item for item in ctx.metadata}
+    rows = []
+    for repo in ctx.repositories:
+        entry = by_repo.get(repo, {})
+        fetched = None
+        for part in key.split("."):
+            fetched = entry.get("fetched_at", fetched)
+            entry = entry.get(part, {})
+        rows.append({"repo": repo, "state": entry.get("state", "not collected"),
+                     "reason": entry.get("reason", "Run make analyze to refresh."),
+                     "fetched_at": entry.get("fetched_at", entry.get("observed_at", fetched))})
+    return pd.DataFrame(rows, columns=["repo", "state", "reason", "fetched_at"])
+
+
+def history_coverage(ctx: MetricContext) -> pd.DataFrame:
+    """Ordinary history metrics require the exclusion-aware cache schema."""
+    by_repo = {item["name"]: item for item in ctx.metadata}
+    rows = []
+    for repo in ctx.repositories:
+        entry = by_repo.get(repo, {})
+        collected = entry.get("churn_schema") == 2
+        partial = entry.get("is_shallow") or str(entry.get("cache_status", "")).startswith("stale")
+        state = "partial" if collected and partial else "available" if collected else "not collected"
+        rows.append({"repo": repo, "state": state, "reason": "Shallow or stale history" if partial else (
+            "Exclusion-aware history" if collected else "Run make analyze to rebuild the history cache."),
+                     "fetched_at": entry.get("analyzed_at")})
+    return pd.DataFrame(rows, columns=["repo", "state", "reason", "fetched_at"])
+
+
+def table_state(ctx: MetricContext, spec: MetricSpec) -> tuple[pd.DataFrame, pd.DataFrame, str]:
+    """Return table, repository coverage and state without converting missing values to zero."""
+    if missing_settings(ctx.config, spec.requires):
+        return pd.DataFrame(), pd.DataFrame(), "disabled"
+    coverage = (collection_coverage(ctx, spec.coverage_key) if spec.coverage_key
+                else history_coverage(ctx))
+    if not coverage.empty and not coverage.state.isin(["available", "partial"]).any():
+        return pd.DataFrame(), coverage, "unavailable"
+    if spec.coverage_key is None:
+        available = coverage.loc[coverage.state.isin(["available", "partial"]), "repo"].tolist()
+        ctx = replace(ctx, repositories=available,
+                      commits=ctx.commits[ctx.commits.repo.isin(available)],
+                      files=ctx.files[ctx.files.repo.isin(available)] if "repo" in ctx.files else ctx.files,
+                      loc=ctx.loc[ctx.loc.repo.isin(available)] if "repo" in ctx.loc else ctx.loc)
+    table = spec.calculate(ctx)
+    state = "partial" if not coverage.empty and not coverage.state.eq("available").all() else (
+        "no observations" if table.empty else "available")
+    return table, coverage, state
+
+
+def research_tables(ctx: MetricContext) -> dict[str, pd.DataFrame]:
+    """Export the same definitions, coverage and calculations as the dashboard."""
+    tables = {"metric_definitions": definitions()}
+    states = []
+    for spec in SPECS:
+        table, coverage, state = table_state(ctx, spec)
+        tables[spec.key] = table
+        tables[f"{spec.key}_coverage"] = coverage
+        states.append({"metric": spec.key, "state": state})
+    tables["research_metric_states"] = pd.DataFrame(states, columns=["metric", "state"])
+    return tables

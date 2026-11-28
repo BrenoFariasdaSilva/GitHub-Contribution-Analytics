@@ -44,6 +44,7 @@ from contribution_analytics.metrics import (
     summary,
 )
 from contribution_analytics.privacy import public_metadata
+from contribution_analytics.research import SPECS, MetricContext, definitions, history_coverage, table_state
 from contribution_analytics.rework import historical_sizes, provenance_data, recent_rework, rework_hotspots
 from contribution_analytics.survival import HORIZONS, half_life, survival_table
 from contribution_analytics.workspaces import (
@@ -134,6 +135,7 @@ pages = [
     "Code Evolution",
     "Churn & Rework",
     "Commit Patterns",
+    "Metric Definitions",
 ]
 available_repos = sorted(TABS[active_tab], key=str.casefold)
 available_people = sorted(commits.contributor.dropna().unique())
@@ -561,7 +563,8 @@ if not selected_repos and page != "Project Comparison":
 
 if filtered.empty and page not in {
     "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
-    "Churn & Rework", "Project Comparison", "Code Ownership"
+    "Churn & Rework", "Project Comparison", "Code Ownership", "Metric Definitions",
+    "Collaboration"
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
@@ -1036,7 +1039,9 @@ elif page == "Files and Modules":
 elif page == "Collaboration":
     st.title("Collaboration")
     matrix = pd.crosstab(filtered_files.contributor, filtered_files.directory)
-    chart(px.imshow(matrix, aspect="auto", color_continuous_scale="Viridis"), "Contributor versus directory activity")
+    if not matrix.empty:
+        chart(px.imshow(matrix, aspect="auto", color_continuous_scale="Viridis"),
+              "Contributor versus directory activity")
     st.info("PR review network is not implemented; see Pull Requests for lifecycle metrics.")
 elif page == "Historical Trends":
     st.title("Historical trends")
@@ -1057,12 +1062,22 @@ elif page == "Data Explorer":
         f"{download_slug}-filtered_commits.csv" if "tabs" in CONFIG else "filtered_commits.csv",
         "text/csv",
     )
+elif page == "Metric Definitions":
+    st.title("Metric definitions and coverage")
+    st.dataframe(definitions(), hide_index=True, width="stretch")
+    st.caption("Coverage describes collected data, not developer performance. Review source coverage below.")
+    st.dataframe(history_coverage(MetricContext(filtered, filtered_files, filtered_loc, metadata,
+                                                selected_repos, CONFIG, *dates)), hide_index=True)
+    st.dataframe(pd.DataFrame(feature_status(CONFIG)), hide_index=True)
 elif page == "Export Reports":
     st.title("Export reports")
     require_settings("Rework, historical LoC, survival and hotspot exports", "rework_enabled")
     require_settings("GitHub issue and PR exports", "github_enabled")
     require_settings("PR details, reviews, bugs and releases exports", "github_enabled", "github_deep_enabled")
     require_settings("PR rework correlation exports", "github_enabled", "github_deep_enabled", "rework_enabled")
+    for spec in SPECS:
+        if spec.requires:
+            require_settings(spec.title + " export", *spec.requires)
     st.caption("Reports are files from the last export; regenerate them after changing settings.")
     st.write("Use `python main.py export --all` to regenerate CSV, JSON, and executive HTML reports.")
     report_paths = [
@@ -1095,3 +1110,33 @@ else:
             "current LoC from Git-tracked files.",
         }
     )
+
+
+def render_research_metrics() -> None:
+    """Render shared research tables at the associated dashboard location."""
+    ctx = MetricContext(filtered, filtered_files, filtered_loc, metadata, selected_repos, CONFIG,
+                        dates[0], dates[1], human_only)
+    for spec in SPECS:
+        if spec.page != page:
+            continue
+        st.subheader(spec.title)
+        st.caption(f"{spec.definition} Scope: {spec.scope}.")
+        if not require_settings(spec.title, *spec.requires):
+            continue
+        table, coverage, state = table_state(ctx, spec)
+        if not coverage.empty:
+            st.dataframe(coverage, hide_index=True)
+        if state in {"unavailable", "partial"}:
+            st.warning("Collection coverage is incomplete. Check repository status and run `make analyze`.")
+        if table.empty:
+            st.info("No observations available for the selected scope.")
+            continue
+        if spec.chart and all(col in table for col in spec.chart):
+            x, y = spec.chart
+            chart(px.bar(table.head(50), x=x, y=y, color="repo" if "repo" in table else None), spec.title)
+        st.dataframe(table, hide_index=True, width="stretch")
+        st.download_button(f"Download {spec.title} CSV", table.to_csv(index=False), f"{spec.key}.csv",
+                           key=f"research-{spec.key}")
+
+
+render_research_metrics()

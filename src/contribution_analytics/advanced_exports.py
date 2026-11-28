@@ -9,6 +9,7 @@ from contribution_analytics.churn import churn_by_repository, churn_by_type, chu
 from contribution_analytics.correlation import pr_correlations, spearman_size_rework
 from contribution_analytics.hotspots import hotspots
 from contribution_analytics.metrics import filter_commits
+from contribution_analytics.research import MetricContext, research_tables
 from contribution_analytics.rework import historical_sizes, provenance_data, recent_rework, rework_hotspots
 from contribution_analytics.survival import half_life, survival_table
 from contribution_analytics.workspaces import matching_file_changes
@@ -82,4 +83,8 @@ def advanced_tables(commits: pd.DataFrame, files: pd.DataFrame, loc: pd.DataFram
     correlations.extend({"scope": name, **spearman_size_rework(group)} for name, group in prs.groupby("repo"))
     tables.update(pr_rework=prs, pr_correlation=pd.DataFrame(correlations), github_deep_coverage=pr_coverage,
                   bug_issues=bugs, post_release_fixes=releases)
+    selected = filter_commits(commits, repos, None, start, end, False, tz)
+    research_files = matching_file_changes(files, selected) if {"repo", "sha"}.issubset(files) else files
+    tables.update(research_tables(MetricContext(selected, research_files, loc,
+                                               metadata, repos, config, start, end)))
     return tables
