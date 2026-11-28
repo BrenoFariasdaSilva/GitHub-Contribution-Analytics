@@ -3,7 +3,7 @@ import os
 import subprocess
 from datetime import date
 
-from contribution_analytics.rework import collect_rework, provenance_data, recent_rework
+from contribution_analytics.rework import collect_rework, epoch_bounds, provenance_data, recent_rework
 
 
 def commit(repo, day, message):
@@ -70,3 +70,12 @@ def test_historical_size_and_hotspot(tmp_path):
     assert result.relative_churn_start_loc_pct.iloc[0] == 60
     event = pd.DataFrame([{"repo": "a", **entry["events"][0]}])
     assert rework_hotspots(event, date(2025, 1, 2), date(2025, 1, 3), "UTC", 7, "directory").directory.iloc[0] == "src"
+
+
+def test_epoch_bounds_local_calendar_days():
+    """Exclusive midnight follows the local calendar, including daylight-saving changes."""
+    for day, hours in [(date(2025, 3, 9), 23), (date(2025, 11, 2), 25)]:
+        lower, upper = epoch_bounds(day, day, "America/New_York")
+        assert upper - lower == hours * 3600
+    lower, upper = epoch_bounds(date(2025, 1, 1), date(2025, 1, 3), "UTC")
+    assert upper - lower == 3 * 86400

@@ -5,7 +5,7 @@ import hashlib
 import json
 import subprocess
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -130,7 +130,7 @@ def provenance_data(metadata: list, repositories: list[str]) -> tuple[pd.DataFra
 def epoch_bounds(start, end, tz: str) -> tuple[int, int]:
     """Return inclusive lower and exclusive upper local date bounds as UTC epoch seconds."""
     lower = pd.Timestamp(start).tz_localize(tz)
-    upper = (pd.Timestamp(end) + pd.Timedelta(days=1)).tz_localize(tz)
+    upper = pd.Timestamp(pd.Timestamp(end).date() + timedelta(days=1)).tz_localize(tz)
     return int(lower.timestamp()), int(upper.timestamp())
 
 
