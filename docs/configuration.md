@@ -19,3 +19,19 @@ Use `tabs: {Tab name: {repositories: {repo-name: {path: /local/path}}}}` to grou
 For each repository, the explicit `github: OWNER/REPOSITORY` mapping overrides the automatically discovered GitHub.com clone URL or local `origin`. Use the actual remote identifier for forks or repositories with SSH host aliases. No remote identity is guessed from folder names. `ownership_enabled` is independent of this feature.
 
 The Issues and Pull Requests pages use the selected tab, repositories, event dates and bot filter. Their GitHub author selector uses logins rather than Git commit identities. Counts distinguish unavailable data from zero, and partial collection is shown with per-repository coverage and snapshot timestamps. CLI exports are scoped to each tab.
+
+## Optional metric availability in the dashboard
+
+Disabled collectors display copyable top-level YAML settings in the affected metric section.
+Save the active settings file, run `make analyze`, then reload the dashboard. Run `make export`
+for refreshed report files. A configured collector is not necessarily a successful collection:
+check per-repository coverage, authentication and history completeness when data is unavailable.
+
+- `rework_enabled: true` enables line rework, historical LoC, survival, half-life and rework hotspots.
+- `github_enabled: true` enables issue and pull request activity; authenticate with `make gh-login`.
+- `github_deep_enabled: true` also requires `github_enabled: true` for PR details/reviews, bug labels and releases.
+- PR size versus line rework requires all three flags above.
+- `ownership_enabled` is reserved and does not enable any implemented metric.
+
+Configuration / Data Sources lists configured capabilities; Project Comparison and Export Reports
+also display the required settings when their optional metrics are disabled.

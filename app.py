@@ -32,6 +32,7 @@ from contribution_analytics.churn import churn_by_repository, churn_by_type, chu
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import pr_correlations, spearman_size_rework
+from contribution_analytics.feature_status import feature_status, missing_settings, settings_yaml
 from contribution_analytics.git import load_data
 from contribution_analytics.github import KINDS, filter_events, github_events, snapshot_data, snapshot_summary
 from contribution_analytics.hotspots import hotspots as churn_hotspots
@@ -54,7 +55,8 @@ from contribution_analytics.workspaces import (
     tab_export_dir,
 )
 
-CONFIG = load_config(config_path(None, ROOT))
+CONFIG_PATH = config_path(None, ROOT)
+CONFIG = load_config(CONFIG_PATH)
 TIMEZONE = str(CONFIG["timezone"])
 BRANDING = resolve_branding(ROOT, configured_name=str(CONFIG["display_name"]))
 st.set_page_config(page_title=BRANDING.title, page_icon="📊", layout="wide")
@@ -486,14 +488,32 @@ with st.sidebar:
         )
 
 
+def require_settings(feature: str, *keys: str) -> bool:
+    """Show actionable, in-place instructions for disabled optional collectors."""
+    missing = missing_settings(CONFIG, keys)
+    if not missing:
+        return True
+    st.info(f"{feature} is disabled by configuration. Edit `{CONFIG_PATH.name}` "
+            "(the active YAML settings file) and set these top-level keys:")
+    st.code(settings_yaml(missing), language="yaml")
+    if "github_enabled" in keys or "github_deep_enabled" in keys:
+        st.caption("GitHub analytics also require an authenticated GitHub CLI. Run `make gh-login` if needed.")
+    st.caption("Save the file, run `make analyze` and reload the dashboard. Use `make export` to refresh reports.")
+    return False
+
+
 def render_github(kind: str) -> None:
     """Render tab-scoped GitHub events with explicit coverage and GitHub-specific author selection."""
+    if not require_settings("GitHub " + ("pull request" if kind == "pulls" else "issue") + " metrics",
+                            "github_enabled"):
+        return
     records, coverage = snapshot_data(metadata, selected_repos, kind, CONFIG["github_enabled"])
     available = sum(item["state"] == "available" for item in coverage)
     st.caption("Cached GitHub data from the latest analysis of each repository. Run `make analyze` to refresh.")
     st.dataframe(pd.DataFrame(coverage), hide_index=True, width="stretch")
     if not available:
-        st.info("GitHub data unavailable. Enable github_enabled, run `make gh-login`, then `make analyze`.")
+        st.info("GitHub collection is enabled but no repository data is available. Check the coverage reasons above; "
+                "run `make check-gh`, `make gh-login` if needed, then `make analyze`.")
         return
     if available != len(coverage):
         st.warning(f"Partial coverage: {available}/{len(coverage)} repositories. Counts include available data only.")
@@ -541,7 +561,7 @@ if not selected_repos and page != "Project Comparison":
 
 if filtered.empty and page not in {
     "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
-    "Churn & Rework", "Project Comparison"
+    "Churn & Rework", "Project Comparison", "Code Ownership"
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
@@ -656,32 +676,50 @@ elif page == "Churn & Rework":
     st.download_button("Download churn concentration CSV", ranked.to_csv(index=False), "churn_concentration.csv")
     st.caption("HHI ranges from 1/n (equal shares) to 1 (one repository). Concentration is not a quality score.")
     st.subheader("Recent line rework")
-    st.caption("Default-ref first-parent tree changes (including merges), committer dates; ignores author/bot filters. "
-               "Exact text matching is not semantic rework. Enable rework_enabled and refresh to collect.")
-    events, cohorts, coverage = provenance_data(metadata if CONFIG["rework_enabled"] else [], selected_repos)
-    st.dataframe(coverage, hide_index=True)
-    window = st.selectbox("Rework window (days)", [7, 14, 21, 30, 90], index=2)
-    recent = recent_rework(events, coverage, dates[0], dates[1], TIMEZONE, window)
-    st.dataframe(recent, hide_index=True)
-    historical = historical_sizes(metadata if CONFIG["rework_enabled"] else [], selected_repos,
-                                  dates[0], dates[1], TIMEZONE)
-    st.caption("Historical first-parent text LoC and churn use the same provenance scope, not all-ref ordinary churn.")
-    st.dataframe(historical, hide_index=True)
-    st.download_button("Download historical LoC CSV", historical.to_csv(index=False), "historical_loc.csv")
-    if recent.recent_rework_pct.notna().any():
-        chart(px.bar(recent, x="repo", y="recent_rework_pct"), "Recently introduced share of removed lines")
-    st.download_button("Download recent rework CSV", recent.to_csv(index=False), "recent_rework.csv")
+    rework_on = require_settings("Recent line rework", "rework_enabled")
+    events, cohorts, coverage = provenance_data(metadata if rework_on else [], selected_repos)
+    window = 21
+    if rework_on:
+        st.caption("Default-ref first-parent tree changes (including merges), committer dates; ignores author/bot "
+                   "filters. Exact text matching is not semantic rework.")
+        st.dataframe(coverage, hide_index=True)
+        if not coverage.state.eq("available").all():
+            st.warning("Some line provenance is unavailable. Check coverage reasons and run `make analyze`; "
+                       "shallow or unsupported histories may need to be resolved first.")
+        window = st.selectbox("Rework window (days)", [7, 14, 21, 30, 90], index=2)
+        recent = recent_rework(events, coverage, dates[0], dates[1], TIMEZONE, window)
+        st.dataframe(recent, hide_index=True)
+        if recent.recent_rework_pct.notna().any():
+            chart(px.bar(recent, x="repo", y="recent_rework_pct"), "Recently introduced share of removed lines")
+        else:
+            st.info("No measurable recent rework rate in this period. Check coverage and removed-line counts.")
+        st.download_button("Download recent rework CSV", recent.to_csv(index=False), "recent_rework.csv")
+    st.subheader("Historical LoC and relative churn")
+    if require_settings("Historical LoC and relative churn", "rework_enabled"):
+        historical = historical_sizes(metadata, selected_repos, dates[0], dates[1], TIMEZONE)
+        st.caption("Historical first-parent text LoC and churn use the same provenance scope, "
+                   "not all-ref ordinary churn.")
+        st.dataframe(historical, hide_index=True)
+        if not historical.state.eq("available").all():
+            st.info("Historical coverage is incomplete. Check line provenance coverage above and refresh analysis.")
+        st.download_button("Download historical LoC CSV", historical.to_csv(index=False), "historical_loc.csv")
     st.subheader("Code survival and cohort rework")
-    st.caption("Only introductions with a complete observation window before the selected end and cache snapshot. "
-               "Each horizon can have a different eligible population; the half-life uses a fixed mature population.")
-    survival = survival_table(events, cohorts, coverage, dates[0], dates[1], TIMEZONE, HORIZONS)
-    st.dataframe(survival, hide_index=True)
-    if survival.survival_pct.notna().any():
-        chart(px.line(survival, x="days", y="survival_pct", color="repo", markers=True), "Mature-cohort survival")
-    halves = half_life(events, cohorts, coverage, dates[0], dates[1], TIMEZONE)
-    st.dataframe(halves, hide_index=True)
-    st.download_button("Download survival CSV", survival.to_csv(index=False), "code_survival.csv")
-    st.download_button("Download half-life CSV", halves.to_csv(index=False), "code_half_life.csv")
+    if require_settings("Code survival and cohort rework", "rework_enabled"):
+        st.caption("Only introductions with a complete observation window before the selected end and cache snapshot. "
+                   "Each horizon can have a different eligible population.")
+        survival = survival_table(events, cohorts, coverage, dates[0], dates[1], TIMEZONE, HORIZONS)
+        st.dataframe(survival, hide_index=True)
+        if survival.survival_pct.notna().any():
+            chart(px.line(survival, x="days", y="survival_pct", color="repo", markers=True), "Mature-cohort survival")
+        else:
+            st.info("No mature cohorts for the selected period. Check provenance coverage and extend the date range.")
+        st.download_button("Download survival CSV", survival.to_csv(index=False), "code_survival.csv")
+    st.subheader("Code half-life")
+    if require_settings("Code half-life", "rework_enabled"):
+        st.caption("Half-life uses a fixed mature population with 90-day follow-up.")
+        halves = half_life(events, cohorts, coverage, dates[0], dates[1], TIMEZONE)
+        st.dataframe(halves, hide_index=True)
+        st.download_button("Download half-life CSV", halves.to_csv(index=False), "code_half_life.csv")
     st.subheader("File and module churn hotspots")
     level = st.radio("Hotspot level", ["path", "directory"], horizontal=True)
     hot = churn_hotspots(filtered_files, level)
@@ -690,9 +728,12 @@ elif page == "Churn & Rework":
         chart(px.bar(hot.head(25), x="churn", y="label", orientation="h", color="repo"), "Churn hotspots")
     st.dataframe(hot, hide_index=True)
     st.download_button("Download hotspots CSV", hot.to_csv(index=False), "churn_hotspots.csv")
-    if not events.empty:
+    st.subheader("Recent rework hotspots")
+    if require_settings("Recent rework hotspots", "rework_enabled"):
         st.caption("Recent rework hotspots use the independent first-parent removal-path scope.")
         recent_hot = rework_hotspots(events, dates[0], dates[1], TIMEZONE, window, level)
+        if recent_hot.empty:
+            st.info("No removal events in the selected period. Check line provenance coverage above.")
         st.dataframe(recent_hot, hide_index=True)
         st.download_button("Download rework hotspots CSV", recent_hot.to_csv(index=False), "rework_hotspots.csv")
     st.subheader("Churn by commit type")
@@ -704,24 +745,38 @@ elif page == "Churn & Rework":
     st.download_button("Download commit-type churn CSV", classified.to_csv(index=False), "churn_by_type.csv")
     st.caption("Commit subjects are author-supplied labels, not verified classifications of engineering work.")
     st.subheader("Pull request and issue correlations")
-    st.caption("Optional GitHub enrichment; repository/date scope only. Exact merge SHA joins; correlation is not "
-               "causation. Review events are not revision rounds. Enable github_deep_enabled and refresh.")
-    prs, deep_coverage, bugs, releases = pr_correlations(
-        metadata if CONFIG["github_deep_enabled"] and CONFIG["github_enabled"] else [], selected_repos,
-        events, cohorts, coverage, commits, dates[0], dates[1], TIMEZONE, window)
-    st.dataframe(deep_coverage, hide_index=True)
-    correlations = [{"scope": "Selected repositories", **spearman_size_rework(prs)}]
-    correlations.extend({"scope": repo, **spearman_size_rework(group)} for repo, group in prs.groupby("repo"))
-    st.dataframe(pd.DataFrame(correlations), hide_index=True)
-    if not prs.dropna(subset=["pr_churn", "rework_pct"]).empty:
-        chart(px.scatter(prs, x="pr_churn", y="rework_pct", color="repo", hover_data=["number"]),
-              "PR size versus mature-cohort rework")
-    st.dataframe(prs, hide_index=True)
-    st.dataframe(bugs, hide_index=True)
-    st.dataframe(releases, hide_index=True)
-    for label, frame in [("PR correlation", prs), ("GitHub enrichment coverage", deep_coverage),
-                         ("Bug-labelled issues", bugs), ("Post-release fix commits", releases)]:
-        st.download_button("Download " + label + " CSV", frame.to_csv(index=False), label.lower() + ".csv")
+    deep_on = require_settings("PR details, reviews, bug-labelled issues and releases",
+                               "github_enabled", "github_deep_enabled")
+    correlation_on = require_settings("PR size versus line rework", "github_enabled", "github_deep_enabled",
+                                      "rework_enabled")
+    if deep_on:
+        st.caption("Optional GitHub enrichment; repository/date scope only. Exact merge SHA joins; correlation is not "
+                   "causation. Review events are not revision rounds.")
+        prs, deep_coverage, bugs, releases = pr_correlations(
+            metadata, selected_repos, events, cohorts, coverage, commits, dates[0], dates[1], TIMEZONE, window)
+        st.dataframe(deep_coverage, hide_index=True)
+        if not deep_coverage.state.eq("available").all():
+            st.warning("GitHub enrichment coverage is incomplete. Check GitHub CLI authentication, repository access "
+                       "and API limits, then run `make analyze`.")
+        if correlation_on:
+            correlations = [{"scope": "Selected repositories", **spearman_size_rework(prs)}]
+            correlations.extend({"scope": repo, **spearman_size_rework(group)} for repo, group in prs.groupby("repo"))
+            st.dataframe(pd.DataFrame(correlations), hide_index=True)
+            if not prs.dropna(subset=["pr_churn", "rework_pct"]).empty:
+                chart(px.scatter(prs, x="pr_churn", y="rework_pct", color="repo", hover_data=["number"]),
+                      "PR size versus mature-cohort rework")
+            else:
+                st.info("No matched mature PR cohorts. Check provenance coverage, exact merge SHAs "
+                        "and follow-up dates.")
+            st.download_button("Download PR correlation CSV", prs.to_csv(index=False), "pr_correlation.csv")
+        visible_prs = prs if correlation_on else prs.drop(columns=["introduced_lines", "rework_pct"])
+        st.dataframe(visible_prs, hide_index=True)
+        st.dataframe(bugs, hide_index=True)
+        st.dataframe(releases, hide_index=True)
+        for label, frame in [("PR details", visible_prs),
+                             ("GitHub enrichment coverage", deep_coverage), ("Bug-labelled issues", bugs),
+                             ("Post-release fix commits", releases)]:
+            st.download_button("Download " + label + " CSV", frame.to_csv(index=False), label.lower() + ".csv")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")
@@ -890,17 +945,18 @@ elif page == "Lines of Code":
     )
 elif page == "Code Ownership":
     st.title("Code ownership")
-    st.warning(
-        "Git blame ownership is disabled by default because it is expensive. "
-        "Surviving-line attribution is not architectural ownership."
-    )
-    st.write("Enable `ownership_enabled` in configuration before adding cached blame analysis.")
+    st.info("Code ownership is not implemented yet. `ownership_enabled` is reserved for a future collector; "
+            "setting it to true does not enable blame analysis. Surviving-line attribution is not architectural "
+            "ownership.")
 elif page in {"Pull Requests", "Issues"}:
     st.title(page)
     render_github("pulls" if page == "Pull Requests" else "issues")
+    st.caption("For advanced PR review, bug-label, release and rework metrics, see Churn & Rework.")
 elif page == "Project Comparison":
     st.title("Project comparison")
     st.caption("All repositories in chosen tabs; independent common dates and bot policy. Sidebar scope is ignored.")
+    require_settings("Cross-project rework and survival", "rework_enabled")
+    require_settings("Cross-project GitHub issue and PR activity", "github_enabled")
     chosen = st.multiselect("Project tabs", list(TABS), default=list(TABS), key="comparison_tabs")
     today = pd.Timestamp.now(tz=TIMEZONE).date()
     common = st.date_input("Common comparison period", (today - pd.Timedelta(days=29), today), key="comparison_dates")
@@ -911,6 +967,12 @@ elif page == "Project Comparison":
                             common[0], common[1], humans, TIMEZONE, rework_enabled=CONFIG["rework_enabled"],
                             github_enabled=CONFIG["github_enabled"])
     st.dataframe(compared, hide_index=True)
+    for flag, column, label in [("rework_enabled", "provenance_covered", "Line provenance"),
+                                ("github_enabled", "issues_covered", "GitHub issues"),
+                                ("github_enabled", "pulls_covered", "GitHub pull requests")]:
+        if CONFIG[flag] and (column not in compared or not compared[column].eq(compared.repositories).all()):
+            st.info(f"{label} coverage is incomplete for some projects. Check Configuration / Data Sources "
+                    "and run `make analyze` after resolving collection issues.")
     st.caption("21-day rework/survival use first-parent history and ignore the bot policy; "
                "GitHub uses original author.")
     options = [key for key in ["churn_per_kloc", "churn_per_day", "churn", "hhi", "largest_share_pct",
@@ -997,6 +1059,11 @@ elif page == "Data Explorer":
     )
 elif page == "Export Reports":
     st.title("Export reports")
+    require_settings("Rework, historical LoC, survival and hotspot exports", "rework_enabled")
+    require_settings("GitHub issue and PR exports", "github_enabled")
+    require_settings("PR details, reviews, bugs and releases exports", "github_enabled", "github_deep_enabled")
+    require_settings("PR rework correlation exports", "github_enabled", "github_deep_enabled", "rework_enabled")
+    st.caption("Reports are files from the last export; regenerate them after changing settings.")
     st.write("Use `python main.py export --all` to regenerate CSV, JSON, and executive HTML reports.")
     report_paths = [
         path
@@ -1010,6 +1077,15 @@ elif page == "Export Reports":
     )
 else:
     st.title("Configuration / data sources")
+    st.subheader("Optional metric configuration")
+    st.caption(f"Active settings file: `{CONFIG_PATH.name}`. Enabled means configured, not necessarily collected.")
+    st.dataframe(pd.DataFrame(feature_status(CONFIG)), hide_index=True)
+    require_settings("GitHub issue and PR metrics", "github_enabled")
+    require_settings("Line provenance metrics", "rework_enabled")
+    require_settings("GitHub enrichment", "github_enabled", "github_deep_enabled")
+    if CONFIG["rework_enabled"]:
+        st.subheader("Line provenance coverage")
+        st.dataframe(provenance_data(metadata, selected_repos)[2], hide_index=True)
     st.json(
         {
             "repositories": public_metadata(metadata),
