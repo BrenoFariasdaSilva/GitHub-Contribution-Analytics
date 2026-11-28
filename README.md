@@ -224,9 +224,20 @@ The dashboard displays copyable YAML instructions in the affected metric section
 
 After changing collector flags, scopes or exclusions, run `make analyze` and reload the dashboard. Use `make export` to refresh report files. Without Make, run the portable bootstrap or the direct analysis command described below. Initial line provenance, blame analysis and deep GitHub collection can be expensive.
 
+### Performance and cache settings
+
+```yaml
+github_workers: 1          # 1–4 concurrent merged-PR enrichment workers
+github_pr_cache_hours: 0   # 0 = always refresh; 1–720 = maximum observation age
+```
+
+These are the conservative example defaults. A small worker count (such as 2 or 3) and a bounded PR cache (such as 168 hours) can reduce repeated API work substantially. The latter is an explicit freshness trade-off: edits, review dismissals or access changes may not change a PR's update timestamp. Reuse requires a fresh matching PR identity and revision, a verified authentication scope, complete successful details and reviews, and an unexpired original collection timestamp. Failed or partial results are retried. Issue and PR lists, bug labels, releases and retained workflow runs still refresh. Set the cache age to zero for strict fresh PR observations, or use `make refresh` to bypass collector caches on demand.
+
+Local incremental caches live in ignored `data/` directories. Ordinary numstat bodies are reused by commit SHA while reachable history and decorations are read afresh; static Python AST results are reused by committed blob identity. Ownership and provenance retain results only when their history and policy checks permit safe reuse. Configuration changes, incompatible cache schemas, rewritten histories and unsafe Git policies trigger the appropriate recomputation. Current working-tree LoC is still measured on each analysis, including uncommitted changes to tracked files.
+
 ## Install and run
 
-Choose one of the following methods after configuring at least one repository. The pipeline prepares `.venv`, installs Python dependencies, checks Git and enabled GitHub CLI requirements, probes the PNG renderer, analyzes configured repositories, generates reports and starts Streamlit.
+Choose one of the following methods after configuring at least one repository. The pipeline reuses a compatible `.venv` and satisfied Python dependencies (installing only when needed), checks Git and enabled GitHub CLI requirements, probes the PNG renderer, analyzes configured repositories, generates reports and starts Streamlit.
 
 ### Using Make
 
@@ -236,7 +247,11 @@ With Python 3.12+ and GNU Make installed:
 make
 ```
 
-`make` is equivalent to `make run`. On Windows, GNU Make must be installed separately. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses the Windows Python launcher (`py -3`) or `python3` elsewhere; override `PYTHON` if needed.
+`make` is equivalent to `make run`. It refreshes repositories and mutable GitHub observations, reuses eligible collector caches, generates reports and starts Streamlit. For a quick reopening without any refresh, use `make serve`; for reports from existing processed data, use `make export-cached`. Use `make refresh` to bypass persistent collector caches and launch with newly calculated reports. The first run after an upgrade or cache invalidation may remain expensive.
+
+Startup output reports dependency checks, per-repository collector durations, cache hits/misses, per-tab export durations and total time through Streamlit's server-ready announcement. The first successful dashboard script completion is reported separately; this is not a measurement of browser painting. Timing begins in the bootstrap process, excluding negligible Make/process startup overhead.
+
+On Windows, GNU Make must be installed separately. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses the Windows Python launcher (`py -3`) or `python3` elsewhere; override `PYTHON` if needed.
 
 ### Portable setup without Make
 
@@ -252,7 +267,7 @@ On Windows:
 py -3 scripts/bootstrap.py run
 ```
 
-Use `install` instead of `run` to prepare dependencies without launching analysis and the dashboard.
+Use `install` instead of `run` to prepare dependencies without launching analysis and the dashboard. Use `serve` for cache-only startup or `run --fresh` for a full collector refresh.
 
 If Python is missing or incompatible, the OS launchers can offer installation first. On supported POSIX systems:
 
@@ -338,7 +353,11 @@ Run Make commands from the application root:
 | --- | --- |
 | `make` / `make run` | Install, analyze, export and launch the dashboard |
 | `make install` | Prepare the environment and check dependencies |
-| `make analyze` | Refresh all configured repositories and collector caches |
+| `make analyze` | Refresh all configured repositories, reusing eligible collector caches |
+| `make analyze-fresh` | Analyze all repositories without reusing collector caches |
+| `make refresh` | Full collector refresh, reports and dashboard launch |
+| `make serve` | Launch with existing processed data; no installation, collection or export |
+| `make export-cached` | Generate reports from existing processed data without collection |
 | `make export` | Refresh analysis and generate reports |
 | `make diagnostics` | Check configuration and repository/cache states |
 | `make check-git` | Check Git without installing it |
@@ -357,6 +376,7 @@ Activate the virtual environment or use its Python interpreter for direct CLI co
 | Command | Purpose |
 | --- | --- |
 | `python main.py [--config PATH] analyze --repo all` | Analyze every configured repository |
+| `python main.py analyze --repo all --fresh` | Bypass persistent collector caches |
 | `python main.py analyze --repo CONFIGURED_NAME` | Analyze one repository; retain unselected cached analytics |
 | `python main.py export --all` | Generate CSV, JSON and HTML reports from processed data |
 | `python main.py diagnostics` | Inspect local repository and managed cache states without network access |
@@ -465,7 +485,7 @@ Requires `rework_enabled: true` and uses the same provenance model.
 
 Shared-file contributor edges are weighted by distinct paths changed by both contributors. Directed review edges count distinct merged PRs per reviewer/author pair and require `github_enabled: true` plus `github_deep_enabled: true`.
 
-Code ownership requires `ownership_enabled: true`. It attributes surviving committed default-ref lines using Git blame, with repository/contributor shares, HHI, cumulative concentration, the number of contributors accounting for 50% of attributed lines, and primary contributor and contributor count per file. Results are cached by head and settings. It is a committed snapshot, independent of date, contributor and bot filters. Neither line attribution nor collaboration networks establish actual architectural ownership, individual knowledge, effort or team performance.
+Code ownership requires `ownership_enabled: true`. It attributes surviving committed default-ref lines using Git blame, with repository/contributor shares, HHI, cumulative concentration, the number of contributors accounting for 50% of attributed lines, and primary contributor and contributor count per file. Results are cached by head and settings; untouched file attribution may also be reused on a proven safe linear extension. Merges, policy changes and other unsafe extensions require recomputation. It is a committed snapshot, independent of date, contributor and bot filters. Neither line attribution nor collaboration networks establish actual architectural ownership, individual knowledge, effort or team performance.
 
 ### Issue and pull request lifecycle
 
@@ -493,7 +513,7 @@ The collector reads retained workflow-run records and latest attempt metadata. M
 
 Requires `code_quality_enabled: true`.
 
-The standard-library AST collector measures function decision complexity, physical length and docstring presence in committed default-ref Python files. It reports complexity distributions and analysis coverage. Unsupported languages and parse failures are reported, not treated as zero. No analyzed code is executed. Decision complexity is an explicit AST-based approximation, not cognitive complexity or a maintainability score.
+The standard-library AST collector measures function decision complexity, physical length and docstring presence in committed default-ref Python files. It reports complexity distributions and analysis coverage. Unsupported languages and parse failures are reported, not treated as zero. No analyzed code is executed. Successful AST measurements are cached by committed blob identity and interpreter version. Decision complexity is an explicit AST-based approximation, not cognitive complexity or a maintainability score.
 
 ## Exports
 
@@ -517,17 +537,18 @@ Git history from public repositories requires no GitHub login. GitHub API analyt
 
 The issue and PR collector uses `gh api --paginate` with `state=all` and `per_page=100`, not default limited search results. It excludes PR entries returned by the issues endpoint, deduplicates by repository-local number and separates merged PRs from PRs closed without merging. Endpoints are collected independently. A successful empty result is zero; failed requests, rate limits, missing authentication and inaccessible or disabled endpoints are reported as unavailable.
 
-Base snapshot caches retain minimal fields (number, author login, bot flag, state, timestamps and collection timestamps; no title/body/comments or credentials). Optional collectors retain additional metric-specific metadata such as review events. A failed refresh does not retain stale counts for that endpoint; partial analysis of a single repository preserves unselected repositories' snapshots and timestamps.
+Base snapshot caches retain minimal fields (number, author login, bot flag, state, timestamps and collection timestamps; no title/body/comments or credentials). Optional collectors retain additional metric-specific metadata such as review events. When the opt-in PR enrichment cache is enabled, successful unchanged observations retain their original collection timestamps; cache-hit counts and observation ages are reported. A failed refresh does not retain stale counts for that endpoint; partial analysis of a single repository preserves unselected repositories' snapshots and timestamps.
 
 GitHub event dates use the configured timezone. Closures and merges are grouped by the original author's login, not the actor who closed or merged the item. Counts are per configured repository, so configuring the same GitHub remote twice counts it twice.
 
 ## Limitations
 
-- Ordinary history is collected in bulk with `git log` and cached in `data/processed`. Managed clones use full history; shallow local repositories and stale remote snapshots are flagged. Rename detection depends on Git's output. Current LoC skips binary, unreadable and symlinked tracked files.
+- Ordinary history is collected in bulk with `git log`, using persistent numstat reuse where safe, and processed data is saved in `data/processed`. Managed clones use full history; shallow local repositories and stale remote snapshots are flagged. Rename detection depends on Git's output. Current LoC skips binary, unreadable and symlinked tracked files.
 - The different Git-history populations are not interchangeable: ordinary commit activity, delivered first-parent provenance and committed default-ref snapshots use distinct scopes and timestamps. Path classification is heuristic, and surviving-line attribution is not semantic analysis.
 - GitHub issue/PR lifecycle data is snapshot-based, not a complete historical timeline. Repeated reopen/close cycles, historical state and closing/merging actors are not collected. Review events are not revision rounds. Actions observations are limited to retained workflow-run records.
 - Static code quality currently supports Python only. Branch lifetime, production deployment reliability and verified defect-density metrics are not implemented.
 - Missing data and undefined denominators are not inferred. Churn, commit counts, ownership and collaboration statistics must not be used as direct measures of individual productivity or software quality.
+- Local history and blame cache reuse depends on Git exposing its effective attribute paths (`git var GIT_ATTR_SYSTEM` and `git var GIT_ATTR_GLOBAL`) and supported history/policy conditions. On older Git versions or unsupported policies, collection falls back to recomputation. A modern Git installation may improve warm-run performance.
 - Automatic dependency installation depends on supported installers, user approval, permissions and platform availability. GNU Make is optional; a compatible Chrome/Chromium renderer is only needed for PNG exports.
 
 ## Development verifications

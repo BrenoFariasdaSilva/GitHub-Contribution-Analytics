@@ -20,6 +20,13 @@ For each repository, the explicit `github: OWNER/REPOSITORY` mapping overrides t
 
 The Issues and Pull Requests pages use the selected tab, repositories, event dates and bot filter. Their GitHub author selector uses logins rather than Git commit identities. Counts distinguish unavailable data from zero, and partial collection is shown with per-repository coverage and snapshot timestamps. CLI exports are scoped to each tab.
 
+## Performance controls
+
+- `github_workers: 1` controls concurrent merged-PR enrichment (1–4). Reduce it if GitHub rate limits requests.
+- `github_pr_cache_hours: 0` disables reuse of mutable PR enrichment. A positive value (up to 720 hours) enables bounded reuse of successful observations when the fresh PR revision and authenticated identity match. Review edits or dismissals may not update the PR revision, so this is not a guarantee of real-time freshness.
+
+All local collector caches are automatically validated; `make refresh` bypasses their reuse, while `make serve` only opens previously processed results. Changing measurement settings still requires analysis before comparing results. See the README for timing output and cache limitations.
+
 ## Optional metric availability in the dashboard
 
 Disabled collectors display copyable top-level YAML settings in the affected metric section.
