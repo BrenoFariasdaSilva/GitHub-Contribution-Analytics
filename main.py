@@ -124,7 +124,10 @@ def analyze(args: argparse.Namespace) -> None:
             meta["actions"] = collect_actions(
                 meta["github"], config["github_enabled"] and config["github_actions_enabled"])
         with timed_stage(progress, "Python static code quality"):
-            meta["quality"] = collect_quality(repository, config, progress=progress)
+            meta["quality"] = collect_quality(
+                repository, config, progress=progress,
+                cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
+                fresh=getattr(args, "fresh", False))
         metadata.append(meta)
         progress(f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
                  f"finished repository in {perf_counter() - started:.1f}s")
