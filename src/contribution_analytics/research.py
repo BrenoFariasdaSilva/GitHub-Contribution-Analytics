@@ -10,7 +10,7 @@ import pandas as pd
 from contribution_analytics.change_size import change_sizes
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
-from contribution_analytics.lifecycle import issue_lifecycle
+from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,16 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('pr_review_lifecycle', 'Pull request review lifecycle', 'Pull Requests',
+               'PR size, submitted review and approval duration quantiles with coverage counts.',
+               'Merged PRs only; latest approvals are observations, not policy approval state', pr_review_lifecycle,
+               requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
+               coverage_key='github_deep', chart=('repo', 'first_review_median_hours')),
+    MetricSpec('pr_lifecycle', 'Pull request lifecycle', 'Pull Requests',
+               'Merge-cycle quantiles, resolved PR merge share, and current open age.',
+               'Resolution events selected; current open age at snapshot; ignores Git author filter', pr_lifecycle,
+               requires=('github_enabled',), source='GitHub',
+               coverage_key='github.pulls', chart=('repo', 'merge_cycle_median_hours')),
     MetricSpec('issue_lifecycle', 'Issue lifecycle and backlog age', 'Issues',
                'Latest closure duration quantiles, opening/closure counts and current open age.',
                'Closure dates selected; open age at snapshot; ignores Git author filter', issue_lifecycle,

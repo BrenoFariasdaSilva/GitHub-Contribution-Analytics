@@ -354,3 +354,7 @@ prerequisites and coverage states are explicit; unavailable data is not zero.
 
 Issue lifecycle tables summarize observed latest-closure durations and open age at snapshot time.
 The net latest-event count is not a reconstructed historical backlog (reopen timelines are absent).
+
+PR lifecycle and review tables include merged/resolved shares, cycle and review duration quantiles,
+size and unreviewed-merge proportions for observed reviews. Approval times describe submitted
+review events, not branch-protection satisfaction; change-request counts are not revision rounds.

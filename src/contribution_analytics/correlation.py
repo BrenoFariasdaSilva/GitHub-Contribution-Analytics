@@ -58,6 +58,14 @@ def enrich_github(snapshot: dict, enabled: bool) -> dict:
                          for r in by_id.values()]
             submitted = [(t, s) for t, s in submitted if created <= t <= merged]
             times = sorted(t for t, _ in submitted)
+            approved = sorted(t for t, status in submitted if status == "APPROVED")
+            reviewers = {r.get("user", {}).get("login") for r in by_id.values() if r.get("user")
+                         and created <= pd.Timestamp(r["submitted_at"]) <= merged}
+            row["reviewer_count"] = len([r for r in reviewers if isinstance(r, str) and r])
+            row["reviewer_logins"] = sorted(r for r in reviewers if isinstance(r, str) and r)
+            if approved:
+                row["first_approval_hours"] = (approved[0] - created).total_seconds() / 3600
+                row["last_approval_to_merge"] = (merged - approved[-1]).total_seconds() / 3600
             row.update(review_state="available", change_requests=sum(s == "CHANGES_REQUESTED" for _, s in submitted))
             if times:
                 row.update(first_review_hours=(times[0] - created).total_seconds() / 3600,
@@ -86,6 +94,10 @@ def enrich_github(snapshot: dict, enabled: bool) -> dict:
             data["coverage"].append({"source": source, "state": "available"})
         except errors:
             data["coverage"].append({"source": source, "state": "unavailable"})
+    collected = sum(r.get("review_state") == "available" and "reviewer_logins" in r for r in data["pulls"])
+    data["review_identity"] = {"state": "unavailable" if snapshot["pulls"]["state"] != "available" else (
+        "available" if collected == expected else "partial" if collected else "unavailable"),
+        "reason": f"Reviewer identity collected for {collected}/{expected} merged PRs."}
     data["fetched_at"] = datetime.now(timezone.utc).isoformat()
     return data
 
@@ -108,7 +120,8 @@ def pr_correlations(metadata: list, repos: list[str], events: pd.DataFrame, coho
             merged = int(pd.Timestamp(r["merged_at"]).timestamp())
             if not lower <= merged < upper:
                 continue
-            row = {"repo": name, **r, "pr_churn": None, "introduced_lines": None,
+            row = {"repo": name, **{k: v for k, v in r.items() if k != "reviewer_logins"},
+                   "pr_churn": None, "introduced_lines": None,
                    "rework_pct": None, "explicit_revert_observed": None}
             if r["additions"] is not None:
                 row["pr_churn"] = r["additions"] + r["deletions"]

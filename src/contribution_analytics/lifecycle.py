@@ -49,3 +49,40 @@ def lifecycle(ctx, kind: str) -> pd.DataFrame:
 def issue_lifecycle(ctx) -> pd.DataFrame:
     """Measure issue closures and backlog age from current snapshots."""
     return lifecycle(ctx, "issues")
+
+
+def pr_lifecycle(ctx) -> pd.DataFrame:
+    """Measure merge cycle time, merge fraction and current PR age."""
+    return lifecycle(ctx, "pulls")
+
+
+def pr_review_lifecycle(ctx) -> pd.DataFrame:
+    """Aggregate merged PR details and submitted reviews, reporting sample sizes."""
+    rows = []
+    for item in ctx.metadata:
+        if item["name"] not in ctx.repositories:
+            continue
+        deep = item.get("github_deep", {})
+        if deep.get("state") not in {"available", "partial"}:
+            continue
+        records = [r for r in deep.get("pulls", []) if ctx.start <=
+                   pd.Timestamp(r["merged_at"]).tz_convert(ctx.timezone).date() <= ctx.end]
+        if ctx.humans_only:
+            humans = {r["number"] for r in item.get("github", {}).get("pulls", {}).get("records", [])
+                      if not r["is_bot"]}
+            records = [r for r in records if r["number"] in humans]
+        reviewed = [r for r in records if r.get("review_state") == "available"]
+        sizes = pd.Series([r["additions"] + r["deletions"] for r in records if r.get("additions") is not None],
+                          dtype=float)
+        row = {"repo": item["name"], "merged_prs": len(records), "size_n": len(sizes),
+               "median_pr_churn": sizes.median(), "p90_pr_churn": sizes.quantile(.9),
+               "review_covered": len(reviewed),
+               "unreviewed_pct": 100 * sum(r["first_review_hours"] is None for r in reviewed) / len(reviewed)
+               if reviewed else None}
+        for field in ("first_review_hours", "review_span_hours", "first_approval_hours", "last_approval_to_merge"):
+            row.update(duration_stats(pd.Series([r.get(field) for r in reviewed], dtype=float), field.removesuffix(
+                "_hours")))
+        row["median_reviewers"] = pd.Series([r.get("reviewer_count") for r in reviewed], dtype=float).median()
+        row["change_request_events"] = sum(r["change_requests"] for r in reviewed)
+        rows.append(row)
+    return pd.DataFrame(rows)
