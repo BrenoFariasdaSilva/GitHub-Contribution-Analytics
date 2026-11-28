@@ -79,3 +79,35 @@ def test_epoch_bounds_local_calendar_days():
         assert upper - lower == hours * 3600
     lower, upper = epoch_bounds(date(2025, 1, 1), date(2025, 1, 3), "UTC")
     assert upper - lower == 3 * 86400
+
+
+def test_batched_transitions_match_individual_git_diffs(tmp_path):
+    """Root, empty, renamed, and explicit first-parent merge transitions have identical records."""
+    from contribution_analytics.rework import changed_blobs, transitions
+
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+
+    def git(*args):
+        """Run a deterministic fixture command."""
+        return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    (repo / "a.py").write_text("one\ntwo\nthree\n")
+    commit(repo, "2025-01-01", "root")
+    git("checkout", "-b", "side")
+    (repo / "new.py").write_text("new\n")
+    commit(repo, "2025-01-02", "side")
+    git("checkout", "main")
+    git("mv", "a.py", "b.py")
+    commit(repo, "2025-01-02", "rename")
+    git("merge", "--no-ff", "side", "-m", "merge")
+    git("commit", "--allow-empty", "-m", "empty")
+    history = [line.split() for line in git("log", "--first-parent", "--reverse", "--format=%H %ct").splitlines()]
+    expected = []
+    parent = None
+    for sha, stamp in history:
+        expected.append((sha, stamp, list(changed_blobs(repo, sha, parent))))
+        parent = sha
+    assert [(sha, stamp, list(rows)) for sha, stamp, rows in transitions(repo, history, None, 2)] == expected

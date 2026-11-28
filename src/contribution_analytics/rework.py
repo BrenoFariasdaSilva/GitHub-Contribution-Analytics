@@ -13,8 +13,10 @@ from pathlib import Path
 import pandas as pd
 
 from contribution_analytics.blob_reader import BlobReader, text_lines
+from contribution_analytics.disk_cache import write_json
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import default_ref, excluded, run_git
+from contribution_analytics.history_cache import git_policy
 
 VERSION = 2
 EVENT_COLUMNS = ["repo", "sha", "at", "origin", "origin_at", "path", "lines"]
@@ -43,8 +45,47 @@ def changed_blobs(repo: Path, sha: str, parent: str | None):
         yield old_mode, new_mode, old_oid, new_oid, old_path, new_path
 
 
+def batch_changes(repo: Path, shas: list[str], parent: str | None) -> dict:
+    """Read first-parent tree transitions in one bounded Git process, including merges and root commits."""
+    lines = []
+    for sha in shas:
+        lines.append(f"{sha} {parent}" if parent else sha)
+        parent = sha
+    raw = run_git(repo, "diff-tree", "--stdin", "--root", "--raw", "-r", "-z", "-M", "--no-abbrev",
+                  input_text="\n".join(lines) + "\n")
+    changes = {sha: [] for sha in shas}
+    tokens = iter(raw.split("\0"))
+    current = None
+    for token in tokens:
+        if not token:
+            continue
+        if token in changes:
+            current = token
+            continue
+        if current is None or not token.startswith(":"):
+            raise ValueError("Unexpected batched Git diff-tree output")
+        old_mode, new_mode, old_oid, new_oid, status = token[1:].split()
+        old_path = next(tokens)
+        new_path = next(tokens) if status.startswith("R") else old_path
+        changes[current].append((old_mode, new_mode, old_oid, new_oid, old_path, new_path))
+    return changes
+
+
+def transitions(repo: Path, history: list, parent: str | None, batch_size: int = 32):
+    """Yield exact ordered transitions, falling back to individual diffs if batching is unsupported."""
+    for start in range(0, len(history), batch_size):
+        batch = history[start:start + batch_size]
+        try:
+            changes = batch_changes(repo, [sha for sha, _ in batch], parent)
+        except (RuntimeError, ValueError, StopIteration, OSError):
+            changes = None
+        for sha, stamp in batch:
+            yield sha, stamp, changes[sha] if changes is not None else changed_blobs(repo, sha, parent)
+            parent = sha
+
+
 def collect_rework(repo: Path, config: dict, cache: Path,
-                   *, progress: Callable[[str], None] | None = None) -> dict:
+                   *, progress: Callable[[str], None] | None = None, fresh: bool = False) -> dict:
     """Incrementally replay first-parent text transitions; rebuild after history/config changes."""
     if not config.get("rework_enabled", False):
         return {"state": "disabled", "reason": "Enable rework_enabled and refresh analysis."}
@@ -59,18 +100,24 @@ def collect_rework(repo: Path, config: dict, cache: Path,
                                                sort_keys=True).encode()).hexdigest()
         state = {"fingerprint": fingerprint, "head": None, "paths": {}, "dates": {},
                  "cohorts": [], "events": [], "sizes": []}
-        try:
-            previous = json.loads(cache.read_text(encoding="utf-8"))
-            if previous["fingerprint"] == fingerprint and previous["head"] in {h[0] for h in history}:
-                state = previous
-        except (OSError, ValueError, KeyError):
-            pass
+        policy = git_policy(repo, run_git)
+        if not fresh and policy:
+            try:
+                previous = json.loads(cache.read_text(encoding="utf-8"))
+                prefix = next((i + 1 for i, h in enumerate(history) if h[0] == previous["head"]), 0)
+                expected_dates = {sha: int(stamp) for sha, stamp in history[:prefix]}
+                if (prefix and previous["fingerprint"] == fingerprint and previous["dates"] == expected_dates
+                        and previous.get("git_policy", policy) == policy
+                        and all(key in previous for key in ("paths", "cohorts", "events", "sizes"))):
+                    state = previous
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         parent = state["head"]
         offset = next((i + 1 for i, h in enumerate(history) if h[0] == parent), 0)
         if progress:
             progress(f"{offset}/{len(history)} first-parent commits cached; {len(history) - offset} to replay")
         with BlobReader(repo) as reader:
-            for index, (sha, stamp) in enumerate(history[offset:], offset + 1):
+            for index, (sha, stamp, changes) in enumerate(transitions(repo, history[offset:], parent), offset + 1):
                 if progress and (index == offset + 1 or index % 25 == 0):
                     progress(f"first-parent commit {index}/{len(history)} ({sha[:12]})")
                 stamp = int(stamp)
@@ -78,7 +125,7 @@ def collect_rework(repo: Path, config: dict, cache: Path,
                     raise ValueError("Nonmonotonic first-parent committer timestamps")
                 state["dates"][sha] = stamp
                 added = 0
-                for om, nm, oo, no, old_path, new_path in changed_blobs(repo, sha, parent):
+                for om, nm, oo, no, old_path, new_path in changes:
                     before = [] if excluded(old_path, config) else reader.lines(oo, om)
                     after = [] if excluded(new_path, config) else reader.lines(no, nm)
                     origins = state["paths"].pop(old_path, [])
@@ -108,10 +155,11 @@ def collect_rework(repo: Path, config: dict, cache: Path,
         observed = int(datetime.now(timezone.utc).timestamp())
         if history and int(history[-1][1]) > observed:
             raise ValueError("Future-dated first-parent history")
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        temp = cache.with_suffix(".tmp")
-        temp.write_text(json.dumps(state, separators=(",", ":")), encoding="utf-8")
-        temp.replace(cache)
+        # Keep legacy compatible provenance and avoid rewriting a potentially huge unchanged cache.
+        if policy and (offset != len(history) or state.get("git_policy") != policy):
+            state["git_policy"] = policy
+            if not write_json(cache, state) and progress:
+                progress("Provenance cache could not be saved; results still computed.")
         return {"state": "available", "ref": ref, "head": parent, "observed_at": observed,
                 "cohorts": state["cohorts"], "events": state["events"], "sizes": state["sizes"]}
     except (RuntimeError, ValueError, KeyError, OSError, subprocess.SubprocessError):

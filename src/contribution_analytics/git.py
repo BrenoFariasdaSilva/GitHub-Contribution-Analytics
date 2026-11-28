@@ -131,7 +131,7 @@ def numstat_records(body: str, config: dict[str, Any]) -> list[dict[str, Any]]:
 
 def analyze_repo(
     name: str, repo: Path, config: dict[str, Any], ref: str | None = None,
-    *, cache: Path | None = None, progress: Callable[[str], None] | None = None,
+    *, cache: Path | None = None, progress: Callable[[str], None] | None = None, fresh: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Extract unique commits and changed files from an arbitrary Git repository."""
     if not (repo / ".git").exists():
@@ -142,7 +142,7 @@ def analyze_repo(
         "all_refs": ["--all"], "default_branch": [default_ref(repo)], "head": ["HEAD"],
         "first_parent": ["--first-parent", default_ref(repo)],
     }[scope]
-    chunks = history_records(repo, args, fmt, RECORD, FIELD, run_git, cache, progress)
+    chunks = history_records(repo, args, fmt, RECORD, FIELD, run_git, cache, progress, fresh)
     commits: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
     seen: set[str] = set()

@@ -91,7 +91,7 @@ def analyze(args: argparse.Namespace) -> None:
         with timed_stage(progress, "Git history and changed files"):
             repo_commits, repo_files, meta = analyze_repo(
                 name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
-                progress=progress)
+                progress=progress, fresh=getattr(args, "fresh", False))
         if cache_status:
             meta["cache_status"] = cache_status
         commits.append(repo_commits)
@@ -104,7 +104,7 @@ def analyze(args: argparse.Namespace) -> None:
                                   "reason": "Remote history is stale; refresh before collecting."}
             else:
                 meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
-                                                progress=progress)
+                                                progress=progress, fresh=getattr(args, "fresh", False))
         with timed_stage(progress, "code ownership"):
             meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
                                                    progress=progress, fresh=getattr(args, "fresh", False))

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -34,9 +35,15 @@ def git_policy(repo: Path, run: Callable) -> str | None:
         index = run(repo, "ls-files", "--cached", "--stage", "-z", "--", ":(glob)**/.gitattributes")
         attrs = run(repo, "ls-files", "--cached", "--others", "-z", "--", ":(glob)**/.gitattributes")
         paths.extend(repo / path for path in sorted(set(attrs.split("\0")) - {""}))
+        # External diff/text conversion commands may change without changing Git config.
+        config = run(repo, "config", "--null", "--list")
+        keys = [item.split("\n", 1)[0].lower() for item in config.split("\0")]
+        if "GIT_EXTERNAL_DIFF" in os.environ or any(key == "diff.external" or key.startswith("diff.")
+                and key.endswith((".command", ".textconv")) for key in keys):
+            return None
         # Git config includes local, global and system options. Only its hash is persisted.
         return fingerprint(["git-policy-v1", str(repo.resolve()), run(repo, "--version"),
-                            run(repo, "config", "--null", "--list"), index,
+                            config, index,
                             [(str(path), file_digest(path)) for path in paths],
                             {k: v for k, v in os.environ.items() if k.startswith("GIT_")}])
     except (RuntimeError, ValueError, OSError):
@@ -54,11 +61,11 @@ def split_records(raw: str, separator: str) -> list[tuple[str, str]]:
 
 
 def history_records(repo: Path, args: list[str], fmt: str, record: str, field: str, run: Callable,
-                    cache: Path | None, progress: Callable | None = None) -> list[tuple[str, str]]:
+                    cache: Path | None, progress: Callable | None = None, fresh: bool = False) -> list[tuple[str, str]]:
     """Read new diffs in one bulk Git process and re-evaluate current history/decorations every run."""
     signature = git_policy(repo, run) if cache is not None else None
     log_options = ["--date=iso-strict", f"--format={record}{fmt}", "--no-diff-merges", "-M", "--numstat", "-z"]
-    saved = read_cache(cache, signature) if signature else {}
+    saved = read_cache(cache, signature) if signature and not fresh else {}
     if not saved:
         records = split_records(run(repo, "log", *args, *log_options), record)
         if progress:
@@ -66,6 +73,9 @@ def history_records(repo: Path, args: list[str], fmt: str, record: str, field: s
     else:
         headers = split_records(run(repo, "log", *args, "--no-patch", "-z", f"--format={record}{fmt}"), record)
         shas = [header.split(field, 1)[0] for header, _ in headers]
+        if not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", sha) for sha in shas):
+            # A control character in an unusual Git message must not become stdin revision syntax.
+            return split_records(run(repo, "log", *args, *log_options), record)
         missing = [sha for sha in shas if not isinstance(saved.get(sha), str)]
         if progress:
             progress(f"Git numstat: {len(shas) - len(missing)} cached, {len(missing)} new commit records")

@@ -28,21 +28,27 @@ def read_cache(path: Path | None, signature: str) -> dict:
     return {}
 
 
-def write_cache(path: Path | None, signature: str, records: dict) -> bool:
-    """Replace one cache atomically; a cache write failure must not discard valid results."""
-    if path is None:
-        return True
+def write_json(path: Path, payload: dict) -> bool:
+    """Atomically persist JSON, without discarding computed results on an I/O failure."""
     temp = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                          prefix=path.name + ".", delete=False) as handle:
             temp = Path(handle.name)
-            json.dump({"signature": signature, "records": records}, handle, separators=(",", ":"))
+            json.dump(payload, handle, separators=(",", ":"))
         os.replace(temp, path)
         return True
     except OSError:
         return False
     finally:
         if temp is not None:
-            temp.unlink(missing_ok=True)
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def write_cache(path: Path | None, signature: str, records: dict) -> bool:
+    """Replace one versioned cache atomically; missing cache path means no persistence."""
+    return path is None or write_json(path, {"signature": signature, "records": records})
