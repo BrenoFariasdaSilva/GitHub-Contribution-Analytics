@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
+from time import perf_counter
 
 import pandas as pd
 
@@ -39,6 +42,20 @@ def branding(args: argparse.Namespace) -> object:
     return resolve_branding(ROOT, getattr(args, "display_name", None), str(settings(args)["display_name"]))
 
 
+@contextmanager
+def timed_stage(progress, label: str):
+    """Report the active operation and wall time without changing collection results."""
+    progress(f"starting {label}")
+    started = perf_counter()
+    try:
+        yield
+    except BaseException:
+        progress(f"failed/interrupted {label} after {perf_counter() - started:.1f}s")
+        raise
+    else:
+        progress(f"finished {label} in {perf_counter() - started:.1f}s")
+
+
 def analyze(args: argparse.Namespace) -> None:
     """Analyze configured repositories and save a local cache."""
     config = settings(args)
@@ -49,38 +66,57 @@ def analyze(args: argparse.Namespace) -> None:
     if not git_available():
         raise RuntimeError("Git executable missing; install Git or run make ensure-git")
     commits, files, loc, metadata = [], [], [], []
-    status = github_status(config["github_enabled"])
-    print(f"GitHub: {status['reason']}")
-    for name in selected:
+    with timed_stage(partial(print, flush=True), "GitHub authentication check"):
+        status = github_status(config["github_enabled"])
+    print(f"GitHub: {status['reason']}", flush=True)
+    for index, name in enumerate(selected, 1):
+        progress = partial(print, f"[{index}/{len(selected)}] {name}:", flush=True)
+        started = perf_counter()
+        progress("starting repository")
         item = repositories[name]
         cache_status = None
         if "url" in item:
-            repository, cache_status = resolve_remote(name, item["url"], ROOT / "data" / "repositories")
-            print(f"{name}: remote {cache_status}")
+            with timed_stage(progress, "remote refresh"):
+                repository, cache_status = resolve_remote(name, item["url"], ROOT / "data" / "repositories")
+            progress(f"remote {cache_status}")
         else:
             repository = Path(item["path"])
-        repo_commits, repo_files, meta = analyze_repo(name, repository, config)
+        with timed_stage(progress, "Git history and changed files"):
+            repo_commits, repo_files, meta = analyze_repo(name, repository, config)
         if cache_status:
             meta["cache_status"] = cache_status
         commits.append(repo_commits)
         files.append(repo_files)
-        loc.append(current_loc(name, repository, config))
+        with timed_stage(progress, "current tracked lines of code"):
+            loc.append(current_loc(name, repository, config))
         cache_key = hashlib.sha256(name.encode()).hexdigest()
-        if config["rework_enabled"] and str(cache_status).startswith("stale"):
-            meta["rework"] = {"state": "unavailable", "reason": "Remote history is stale; refresh before collecting."}
-        else:
-            meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json")
-        meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json")
-        meta["github"] = collect_github(item, repository, config, status)
-        meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"])
-        meta["actions"] = collect_actions(meta["github"], config["github_enabled"] and config["github_actions_enabled"])
-        meta["quality"] = collect_quality(repository, config)
-        metadata.append(meta)
+        with timed_stage(progress, "line provenance and rework"):
+            if config["rework_enabled"] and str(cache_status).startswith("stale"):
+                meta["rework"] = {"state": "unavailable",
+                                  "reason": "Remote history is stale; refresh before collecting."}
+            else:
+                meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
+                                                progress=progress)
+        with timed_stage(progress, "code ownership"):
+            meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
+                                                   progress=progress)
+        with timed_stage(progress, "GitHub issues and pull requests"):
+            meta["github"] = collect_github(item, repository, config, status)
         for kind in ("issues", "pulls"):
             result = meta["github"][kind]
             detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
-            print(f"{name}: GitHub {kind}: {detail}")
-        print(f"{name}: {len(repo_commits)} unique commits, {len(repo_files)} changed-file records")
+            progress(f"GitHub {kind}: {detail}")
+        with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases"):
+            meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
+                                                workers=config["github_workers"], progress=progress)
+        with timed_stage(progress, "GitHub Actions"):
+            meta["actions"] = collect_actions(
+                meta["github"], config["github_enabled"] and config["github_actions_enabled"])
+        with timed_stage(progress, "Python static code quality"):
+            meta["quality"] = collect_quality(repository, config, progress=progress)
+        metadata.append(meta)
+        progress(f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
+                 f"finished repository in {perf_counter() - started:.1f}s")
     if args.repo != "all":
         try:
             cached_commits, cached_files, cached_loc, cached_metadata = load_data(ROOT / "data" / "processed")
@@ -97,13 +133,14 @@ def analyze(args: argparse.Namespace) -> None:
         files.insert(0, cached_files[~cached_files.repo.isin(selected)] if not cached_files.empty else cached_files)
         loc.insert(0, cached_loc[~cached_loc.repo.isin(selected)] if not cached_loc.empty else cached_loc)
         metadata = [item for item in cached_metadata if item.get("name") not in selected] + metadata
-    save_data(
-        ROOT / "data" / "processed",
-        pd.concat(commits, ignore_index=True),
-        pd.concat(files, ignore_index=True),
-        pd.concat(loc, ignore_index=True),
-        metadata,
-    )
+    with timed_stage(partial(print, flush=True), "saving processed analysis cache"):
+        save_data(
+            ROOT / "data" / "processed",
+            pd.concat(commits, ignore_index=True),
+            pd.concat(files, ignore_index=True),
+            pd.concat(loc, ignore_index=True),
+            metadata,
+        )
 
 
 def export(args: argparse.Namespace) -> None:
@@ -119,20 +156,26 @@ def export(args: argparse.Namespace) -> None:
     paths = []
     tabs = repository_tabs(config)
     start, end = full_history_period(commits, metadata, str(config["timezone"]))
-    for tab, repositories in tabs.items():
+    for index, (tab, repositories) in enumerate(tabs.items(), 1):
+        progress = partial(print, f"[Export {index}/{len(tabs)}] {tab}:", flush=True)
+        started = perf_counter()
         scoped = scope_data(commits, files, loc, metadata, repositories)
-        paths.extend(
-            export_all(
-                ROOT, *scoped, identity, str(config["timezone"]), output_dir=tab_export_dir(ROOT, config, tab),
-                github_enabled=config["github_enabled"], repositories=repositories,
+        with timed_stage(progress, "standard reports"):
+            paths.extend(
+                export_all(
+                    ROOT, *scoped, identity, str(config["timezone"]), output_dir=tab_export_dir(ROOT, config, tab),
+                    github_enabled=config["github_enabled"], repositories=repositories,
+                )
             )
-        )
-        tables = advanced_tables(*scoped, repositories, config, start, end)
-        paths.extend(export_tables(tab_export_dir(ROOT, config, tab), tables))
+        with timed_stage(progress, "advanced metrics and reports"):
+            tables = advanced_tables(*scoped, repositories, config, start, end)
+            paths.extend(export_tables(tab_export_dir(ROOT, config, tab), tables))
+        progress(f"finished tab in {perf_counter() - started:.1f}s")
     if "tabs" in config:
-        comparison = compare_tabs(tabs, commits, loc, metadata, start, end, False, str(config["timezone"]),
-                                  rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"])
-        paths.extend(export_tables(ROOT / "exports" / "comparison", {"project_comparison": comparison}))
+        with timed_stage(partial(print, flush=True), "cross-project comparison exports"):
+            comparison = compare_tabs(tabs, commits, loc, metadata, start, end, False, str(config["timezone"]),
+                                      rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"])
+            paths.extend(export_tables(ROOT / "exports" / "comparison", {"project_comparison": comparison}))
     print(f"Generated {len(paths)} exports")
 
 
@@ -193,7 +236,8 @@ def main() -> None:
     diagnostics_parser.set_defaults(func=diagnostics)
     actions.add_parser("test", help="Run tests").set_defaults(func=tests)
     args = parser.parse_args()
-    args.func(args)
+    with timed_stage(partial(print, flush=True), args.action):
+        args.func(args)
 
 
 if __name__ == "__main__":
