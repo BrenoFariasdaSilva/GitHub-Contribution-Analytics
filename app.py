@@ -956,9 +956,7 @@ elif page == "Lines of Code":
     )
 elif page == "Code Ownership":
     st.title("Code ownership")
-    st.info("Code ownership is not implemented yet. `ownership_enabled` is reserved for a future collector; "
-            "setting it to true does not enable blame analysis. Surviving-line attribution is not architectural "
-            "ownership.")
+    st.caption("Surviving-line attribution on the committed default ref is not architectural ownership.")
 elif page in {"Pull Requests", "Issues"}:
     st.title(page)
     render_github("pulls" if page == "Pull Requests" else "issues")

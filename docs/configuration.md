@@ -31,7 +31,7 @@ check per-repository coverage, authentication and history completeness when data
 - `github_enabled: true` enables issue and pull request activity; authenticate with `make gh-login`.
 - `github_deep_enabled: true` also requires `github_enabled: true` for PR details/reviews, bug labels and releases.
 - PR size versus line rework requires all three flags above.
-- `ownership_enabled` is reserved and does not enable any implemented metric.
+- `ownership_enabled: true` enables committed default-ref blame attribution.
 
 Configuration / Data Sources lists configured capabilities; Project Comparison and Export Reports
 also display the required settings when their optional metrics are disabled.

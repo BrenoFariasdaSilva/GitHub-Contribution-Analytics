@@ -165,3 +165,6 @@ Magnet\ Links\ from\ URL/*.csv
 **/Input/**
 **/Output/**
 **/exports/*
+
+# Optional private blame cache
+data/ownership/

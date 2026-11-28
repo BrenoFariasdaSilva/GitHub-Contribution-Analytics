@@ -128,4 +128,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     patterns = config.setdefault("generated_patterns", [])
     if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
         raise ValueError("generated_patterns must be a list of glob strings")
+    config.setdefault("ownership_enabled", False)
+    if not isinstance(config["ownership_enabled"], bool):
+        raise ValueError("ownership_enabled must be a YAML boolean")
     return config

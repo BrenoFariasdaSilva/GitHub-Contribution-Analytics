@@ -14,10 +14,10 @@ from contribution_analytics.feature_status import (
 
 
 def test_default_feature_status():
-    """Missing settings use collector defaults and ownership is not implemented."""
+    """Missing settings use collector defaults and ownership is opt-in."""
     rows = {row["feature"]: row for row in feature_status({})}
     assert rows["GitHub issues and pull requests"]["configuration"] == "Enabled"
-    assert rows["Code ownership"]["configuration"] == "Not implemented"
+    assert rows["Code ownership"]["configuration"] == "Disabled"
     assert rows["PR size versus line rework"]["missing_settings"] == "github_deep_enabled: true\nrework_enabled: true"
 
 

@@ -21,6 +21,7 @@ from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
 from contribution_analytics.github import collect_github, github_status
 from contribution_analytics.metrics import export_all
+from contribution_analytics.ownership import collect_ownership
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
 from contribution_analytics.rework import collect_rework
 from contribution_analytics.workspaces import repository_tabs, scope_data, tab_export_dir
@@ -67,6 +68,7 @@ def analyze(args: argparse.Namespace) -> None:
             meta["rework"] = {"state": "unavailable", "reason": "Remote history is stale; refresh before collecting."}
         else:
             meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json")
+        meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json")
         meta["github"] = collect_github(item, repository, config, status)
         meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"])
         metadata.append(meta)

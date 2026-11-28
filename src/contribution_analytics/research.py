@@ -15,6 +15,7 @@ from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
 from contribution_analytics.kaplan_meier import kaplan_meier
 from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
+from contribution_analytics.ownership import ownership_files, ownership_rows
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,16 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('ownership_files', 'File-level ownership concentration', 'Code Ownership',
+               'Primary attributed contributor, contributor count and HHI per file.',
+               'Current committed default ref; ignores date, contributor and bot filters', ownership_files,
+               requires=('ownership_enabled',), source='Git',
+               coverage_key='ownership', chart=None),
+    MetricSpec('ownership_distribution', 'Surviving-line ownership distribution', 'Code Ownership',
+               'Attributed lines, shares, HHI and cumulative concentration.',
+               'Current default ref; ignores date/author/bot filters; not architectural ownership', ownership_rows,
+               requires=('ownership_enabled',), source='Git',
+               coverage_key='ownership', chart=('contributor', 'share_pct')),
     MetricSpec('review_network', 'PR review network', 'Collaboration',
                'Directed reviewer-to-PR-author edges weighted by distinct merged PRs.',
                'Merged PRs in period; Git author filter ignored; bot filter applies to PR authors', review_network,

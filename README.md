@@ -77,7 +77,7 @@ tabs:
 
 Each named tab contains its own `repositories` mapping. Tabs appear above the dashboard in case-insensitive alphabetical order. Tabs with equal case-folded names retain their YAML order. Repository names must be unique across tabs; existing top-level `repositories` settings remain supported as a single dashboard without a tab selector. Do not mix both formats. Global settings such as `timezone` and `aliases` apply to every tab.
 
-HTTPS URLs may omit `.git`; `ssh://` and `file://` URLs are also accepted. The optional `github: OWNER/REPOSITORY` field selects the GitHub.com repository for issue and PR data and is never used as a clone source. If omitted, the collector recognizes GitHub.com URLs or the local `origin` remote automatically. Names, aliases, exclusions, timezone and bot patterns retain their existing behavior. `github_enabled: true` enables issue and PR collection (default); `false` skips setup and API calls. `ownership_enabled` is unrelated and remains a placeholder. This local settings file is ignored by Git. Display-name precedence is runtime `--display-name`, nonempty `CONTRIBUTION_ANALYTICS_DISPLAY_NAME`, nonempty YAML `display_name`, Git origin, then the application directory. All calendar metrics use the validated `timezone` setting.
+HTTPS URLs may omit `.git`; `ssh://` and `file://` URLs are also accepted. The optional `github: OWNER/REPOSITORY` field selects the GitHub.com repository for issue and PR data and is never used as a clone source. If omitted, the collector recognizes GitHub.com URLs or the local `origin` remote automatically. Names, aliases, exclusions, timezone and bot patterns retain their existing behavior. `github_enabled: true` enables issue and PR collection (default); `false` skips setup and API calls. `ownership_enabled` independently enables committed line attribution. This local settings file is ignored by Git. Display-name precedence is runtime `--display-name`, nonempty `CONTRIBUTION_ANALYTICS_DISPLAY_NAME`, nonempty YAML `display_name`, Git origin, then the application directory. All calendar metrics use the validated `timezone` setting.
 
 URL sources need no manual clone. The application creates full-history working clones under `data/repositories/` using a safe name and a source hash. It reuses them on later runs, fetches remote branches, and checks out the remote's current default branch in the **managed** working tree before measuring current LoC. `git log --all` still covers available branch and tag history. If refresh fails after a successful clone, analysis uses the last cached revision and prints a **stale cached data** warning; an uncached source cannot be analyzed offline. A damaged or mismatched cache is reported and left untouched for manual removal.
 
@@ -180,7 +180,7 @@ CLI CSV/JSON exports include `github_issues`, `github_pull_requests` and their `
 
 ## Limitations
 
-History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. GitHub lifecycle data comes from current issue/PR snapshots, not a full timeline: repeated reopen/close cycles, review networks, historical state and closing/merging actors are not collected; optional PR review-event enrichment is described below. Branch lifetime and blame ownership remain unimplemented; unavailable data is never inferred. Automatic Git installation depends on an available supported package manager and user approval; Python and Make are separate prerequisites.
+History is collected in bulk with one `git log` call per repository and cached in `data/processed`. Managed clones use full history; existing shallow local repositories are flagged in metadata. Current LoC skips binary, unreadable, and symlinked tracked files. Rename detection is limited to Git's `numstat` output. GitHub lifecycle data comes from current issue/PR snapshots, not a full timeline: repeated reopen/close cycles, review networks, historical state and closing/merging actors are not collected; optional PR review-event enrichment is described below. Branch lifetime remains unimplemented; unavailable data is never inferred. Automatic Git installation depends on an available supported package manager and user approval; Python and Make are separate prerequisites.
 
 ## Development verifications
 
@@ -338,6 +338,9 @@ first-parent mode; delivered-tree line provenance remains its separate default-r
 non-source/generated paths consistently in numstat, current LoC and provenance. Extend
 `generated_patterns` with filename/path globs. Classification is heuristic and rename crossings
 are excluded from ordinary churn if either side is excluded. Reanalyze after changing settings.
+
+Enable `ownership_enabled: true` for committed default-ref surviving-line attribution.
+Results are cached by head and settings; blame attribution is not architectural ownership.
 
 For a machine without Python, run `sh scripts/bootstrap.sh` on supported POSIX systems or
 `powershell -File scripts/bootstrap.ps1` on Windows. These entry points offer an OS package-manager
