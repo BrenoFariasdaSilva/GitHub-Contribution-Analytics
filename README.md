@@ -93,7 +93,7 @@ from contribution_analytics.metrics import summary
 - Python 3.12 or later
 - Git (the setup helper can offer to install it)
 - [GitHub CLI (`gh`)](https://cli.github.com/) for issue and pull request metrics; optional for Git-only analysis
-- GNU Make for `make` commands; Windows users can use a GNU Make distribution or the direct Python commands below
+- GNU Make is optional; `python scripts/bootstrap.py run` provides the same pipeline without Make.
 - One or more configured local paths or remote URLs
 
 ## Install and run
@@ -110,7 +110,7 @@ For GitHub CLI, `make check-gh` checks the executable, `make install-gh` / `make
 
 Every installation method is printed before approval. `GH_INSTALL_APPROVED=1` approves the displayed package-manager or official-release installation methods noninteractively; `AUTO_INSTALL_GH=0` disables automatic installation. If installation is declined or fails, the normal pipeline continues with Git-only data and reports why GitHub metrics are unavailable. Other platforms without a supported package or release require manual installation from [cli.github.com](https://cli.github.com/). Authentication is never started automatically; run `make gh-login` once, then `make` (or `make analyze` to refresh the data). See the [official GitHub CLI installation instructions](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) for Linux package repositories.
 
-Python 3.12+ and Make must already be installed for `make` or `make run`; the helper does not install them. On native Windows, install GNU Make separately and use the Python launcher (`py -3`), or override `PYTHON` when invoking Make. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses Python for copying configuration and cleaning tool caches.
+Python 3.12+ must already be installed. GNU Make is required only for Make targets; the Python bootstrap avoids that dependency. On native Windows, install GNU Make separately and use the Python launcher (`py -3`), or override `PYTHON` when invoking Make. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses Python for copying configuration and cleaning tool caches.
 
 Or run the steps directly on macOS/Linux:
 
@@ -130,7 +130,7 @@ python3 scripts/project_setup.py gh-login
 
 On Windows, use `py -3` for the setup commands and `.venv\Scripts\python.exe` for the remaining commands. If Git is already installed, `python scripts/project_setup.py check-git` verifies it without attempting installation.
 
-PNG export uses Plotly with Kaleido 1.x and requires a locally installed Google Chrome or Chromium browser. The application reports export failures instead of generating invalid downloads.
+PNG export uses Plotly with Kaleido 1.x and requires Chrome/Chromium. Setup probes the actual renderer and offers a Chrome for Testing download through Kaleido; `make check-chrome` checks it, `make ensure-chrome` offers installation. The application reports export failures instead of generating invalid downloads.
 
 ## Commands
 
@@ -313,3 +313,22 @@ inside an individual tab. CLI uses one common range from the earliest observed h
 today, with bots included; dashboard downloads reflect their respective page filters. Optional
 provenance and deep GitHub data are local, ignored caches and are omitted from public metadata.
 Review private-repository aggregate exports before sharing.
+
+### Portable setup without Make
+
+Install Python 3.12+ using your OS package manager or python.org, then run
+`python3 scripts/bootstrap.py run` (Windows: `py -3 scripts/bootstrap.py run`).
+The helper creates the virtual environment, offers Git/gh installation, installs Python packages,
+and offers browser setup if the actual PNG rendering probe fails. Python itself is the bootstrap
+prerequisite; no script can run before a compatible interpreter exists. On unsupported platforms,
+install Git, gh and Chrome/Chromium manually; permissions, network access and supported browser
+architectures are required. `AUTO_INSTALL_CHROME=0` disables the optional download;
+`CHROME_INSTALL_APPROVED=1` pre-approves it. A missing browser does not block Git analytics.
+Use `BROWSER_PATH` for a supported manually installed browser. Authentication is always explicit.
+
+For a machine without Python, run `sh scripts/bootstrap.sh` on supported POSIX systems or
+`powershell -File scripts/bootstrap.ps1` on Windows. These entry points offer an OS package-manager
+installation, verify Python >= 3.12, then use the portable pipeline. Review the command before approval;
+`PYTHON_INSTALL_APPROVED=1` is the explicit noninteractive approval. Distribution package availability,
+network access, platform support and privileges vary; unsupported systems receive manual instructions.
+GNU Make is never required with these launchers.
