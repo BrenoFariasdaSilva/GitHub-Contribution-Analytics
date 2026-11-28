@@ -7,6 +7,7 @@ from datetime import date
 
 import pandas as pd
 
+from contribution_analytics.change_size import change_sizes
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
 
@@ -52,6 +53,11 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('change_size_distribution', 'Change-size distribution', 'Git Commits',
+               'Ordinary additions + deletions; linear quantiles and file entropy.',
+               'Selected commits; 500-line large-change threshold', change_sizes,
+               requires=(), source='Git',
+               coverage_key=None, chart=('repo', 'p90_churn')),
 )
 
 # Legacy families remain defined here as well as their detailed README formulae.
