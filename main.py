@@ -81,15 +81,17 @@ def analyze(args: argparse.Namespace) -> None:
             progress(f"remote {cache_status}")
         else:
             repository = Path(item["path"])
+        cache_key = hashlib.sha256(name.encode()).hexdigest()
         with timed_stage(progress, "Git history and changed files"):
-            repo_commits, repo_files, meta = analyze_repo(name, repository, config)
+            repo_commits, repo_files, meta = analyze_repo(
+                name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
+                progress=progress)
         if cache_status:
             meta["cache_status"] = cache_status
         commits.append(repo_commits)
         files.append(repo_files)
         with timed_stage(progress, "current tracked lines of code"):
             loc.append(current_loc(name, repository, config))
-        cache_key = hashlib.sha256(name.encode()).hexdigest()
         with timed_stage(progress, "line provenance and rework"):
             if config["rework_enabled"] and str(cache_status).startswith("stale"):
                 meta["rework"] = {"state": "unavailable",

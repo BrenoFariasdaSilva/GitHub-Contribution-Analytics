@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 import pandas as pd
 
 from contribution_analytics.file_classification import classification_signature, classify_path
+from contribution_analytics.history_cache import history_records
 
 RECORD = "\x1e"
 FIELD = "\x1f"
@@ -37,12 +39,13 @@ LANGUAGES = {
 }
 
 
-def run_git(repo: Path, *args: str) -> str:
+def run_git(repo: Path, *args: str, input_text: str | None = None) -> str:
     """Run a read-only Git command in a validated repository directory."""
     if not repo.is_dir():
         raise ValueError(f"Repository directory does not exist: {repo}")
     completed = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+        check=False, input=input_text
     )
     if completed.returncode:
         raise RuntimeError(completed.stderr.strip() or f"git {' '.join(args)} failed")
@@ -127,7 +130,8 @@ def numstat_records(body: str, config: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def analyze_repo(
-    name: str, repo: Path, config: dict[str, Any], ref: str | None = None
+    name: str, repo: Path, config: dict[str, Any], ref: str | None = None,
+    *, cache: Path | None = None, progress: Callable[[str], None] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Extract unique commits and changed files from an arbitrary Git repository."""
     if not (repo / ".git").exists():
@@ -138,19 +142,16 @@ def analyze_repo(
         "all_refs": ["--all"], "default_branch": [default_ref(repo)], "head": ["HEAD"],
         "first_parent": ["--first-parent", default_ref(repo)],
     }[scope]
-    raw = run_git(repo, "log", *args, "--date=iso-strict", f"--format={RECORD}{fmt}",
-                  "--no-diff-merges", "-M", "--numstat", "-z")
-    chunks = [chunk for chunk in raw.split(RECORD) if chunk.strip()]
+    chunks = history_records(repo, args, fmt, RECORD, FIELD, run_git, cache, progress)
     commits: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for chunk in chunks:
-        header, *body = chunk.split("\n", 1)
+    for header, body in chunks:
         values = header.split(FIELD)
         if len(values) != 10 or values[0] in seen:
             continue
         seen.add(values[0])
-        changed = numstat_records(body[0], config) if body else []
+        changed = numstat_records(body, config) if body else []
         added = sum(row["additions"] for row in changed)
         deleted = sum(row["deletions"] for row in changed)
         binary = sum(row["is_binary"] for row in changed)
