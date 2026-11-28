@@ -8,7 +8,7 @@ PYTHON ?= python3
 VENV_PYTHON := .venv/bin/python
 endif
 
-.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run diagnostics clean
+.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run serve export-cached diagnostics clean
 
 check-git:
 	$(PYTHON) scripts/project_setup.py check-git
@@ -37,11 +37,8 @@ venv:
 settings.yaml: settings.example.yaml
 	$(PYTHON) scripts/project_setup.py config
 
-install: ensure-git venv settings.yaml
-	$(VENV_PYTHON) -m pip install --no-user --upgrade pip
-	$(VENV_PYTHON) -m pip install --no-user -r requirements.txt
-	$(VENV_PYTHON) scripts/project_setup.py ensure-configured-gh
-	$(VENV_PYTHON) scripts/bootstrap.py ensure-chrome
+install:
+	$(PYTHON) scripts/bootstrap.py install
 
 analyze: install
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py analyze --repo all
@@ -55,8 +52,15 @@ test: install
 lint: install
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) -m ruff check .
 
-run: export
-	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) -m streamlit run app.py
+run:
+	$(PYTHON) scripts/bootstrap.py run
+
+# Explicit cache-only commands: no dependency installation, collection, or remote refresh.
+serve:
+	$(PYTHON) scripts/bootstrap.py serve
+
+export-cached:
+	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py export --all
 
 diagnostics: install
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py diagnostics

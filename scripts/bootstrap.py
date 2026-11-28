@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,10 +46,95 @@ def chrome(install: bool = False) -> bool:
     return False
 
 
+@contextmanager
+def stage(label: str):
+    """Print elapsed wall time even if an operation fails or is interrupted."""
+    print(f"[Startup] Starting {label}", flush=True)
+    started = perf_counter()
+    try:
+        yield
+    except BaseException:
+        print(f"[Startup] Failed/interrupted {label} after {perf_counter() - started:.1f}s", flush=True)
+        raise
+    else:
+        print(f"[Startup] Finished {label} in {perf_counter() - started:.1f}s", flush=True)
+
+
+def successful(*command: str) -> bool:
+    """Test an existing dependency without downloading anything or printing noisy probe output."""
+    try:
+        return subprocess.run(command, cwd=ROOT, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, check=False).returncode == 0
+    except OSError:
+        return False
+
+
+def venv_python() -> str:
+    """Reuse an existing compatible interpreter; create the environment only when absent."""
+    env = ROOT / ".venv"
+    python = str(env / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+    if not Path(python).is_file():
+        run(sys.executable, "-m", "venv", str(env))
+    if not successful(python, "-c", "import sys; sys.exit(sys.version_info < (3, 12))"):
+        raise RuntimeError("Existing .venv is unusable or older than Python 3.12; recreate it explicitly.")
+    return python
+
+
+def install_packages(python: str) -> None:
+    """Reuse satisfied requirements and check dependency consistency without querying PyPI."""
+    requirements = str(ROOT / "requirements.txt")
+    check = str(ROOT / "scripts" / "check_requirements.py")
+    if successful(python, check, requirements) and successful(python, "-m", "pip", "check"):
+        print("Python requirements already satisfied; skipping pip installation.", flush=True)
+        return
+    run(python, "-m", "pip", "install", "--disable-pip-version-check", "--no-user", "-r", requirements)
+    run(python, "-m", "pip", "check")
+
+
+def launch_dashboard(python: str, started: float) -> None:
+    """Relay Streamlit output and report startup time when its server announces a URL."""
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    # Refresh the machine PATH after Windows package managers have installed a dependency.
+    if os.name == "nt":
+        from project_setup import refresh_windows_path
+
+        refresh_windows_path()
+        env["PATH"] = os.environ["PATH"]
+    command = (python, "-m", "streamlit", "run", "app.py")
+    # Streamlit prints the URL only after its HTTP server starts. Do not count process lifetime.
+    with subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace", bufsize=1) as process:
+        assert process.stdout is not None
+        announced = False
+        launch_started = perf_counter()
+        try:
+            for line in process.stdout:
+                print(line, end="", flush=True)
+                clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
+                if not announced and re.search(r"(?:Local URL|Network URL|External URL|URL):\s+https?://", clean):
+                    announced = True
+                    print(f"[Startup] Streamlit server announced readiness in {perf_counter() - launch_started:.1f}s; "
+                          f"total command-to-server time: {perf_counter() - started:.1f}s", flush=True)
+        except KeyboardInterrupt:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+            raise
+        code = process.wait()
+        if not announced:
+            print("[Startup] No Streamlit readiness URL observed; startup time unavailable.", flush=True)
+        if code:
+            raise SystemExit(code)
+
+
 def main() -> None:
     """Bootstrap dependencies or execute the application without GNU Make."""
+    started = perf_counter()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["install", "run", "check-chrome", "ensure-chrome"])
+    parser.add_argument("action", choices=["install", "run", "serve", "check-chrome", "ensure-chrome"])
     args = parser.parse_args()
     if sys.version_info < (3, 12):
         raise SystemExit("Python 3.12+ is required. Install it from https://www.python.org/downloads/.")
@@ -57,18 +145,27 @@ def main() -> None:
             raise SystemExit(1)
         return
     setup = str(ROOT / "scripts" / "project_setup.py")
-    run(sys.executable, setup, "ensure-git")
-    run(sys.executable, setup, "config")
-    env = ROOT / ".venv"
-    run(sys.executable, "-m", "venv", str(env))
-    python = str(env / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
-    run(python, "-m", "pip", "install", "--no-user", "-r", str(ROOT / "requirements.txt"))
-    run(python, setup, "ensure-configured-gh")
-    run(python, __file__, "ensure-chrome")
+    if args.action == "serve":
+        python = str(ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+        launch_dashboard(python, started)
+        return
+    with stage("Git check and configuration"):
+        run(sys.executable, setup, "ensure-git")
+        run(sys.executable, setup, "config")
+    with stage("Python virtual environment and requirements"):
+        python = venv_python()
+        install_packages(python)
+    with stage("GitHub CLI check"):
+        run(python, setup, "ensure-configured-gh")
+    with stage("PNG renderer check"):
+        run(python, __file__, "ensure-chrome")
     if args.action == "run":
-        for command in [("main.py", "analyze", "--repo", "all"), ("main.py", "export", "--all"),
-                        ("-m", "streamlit", "run", "app.py")]:
-            run(python, setup, "run", python, *command)
+        with stage("repository analysis"):
+            run(python, setup, "run", python, "main.py", "analyze", "--repo", "all")
+        with stage("report generation"):
+            run(python, setup, "run", python, "main.py", "export", "--all")
+        print("[Startup] Starting Streamlit server", flush=True)
+        launch_dashboard(python, started)
 
 
 if __name__ == "__main__":

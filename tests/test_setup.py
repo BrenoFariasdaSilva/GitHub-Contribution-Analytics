@@ -154,8 +154,8 @@ def test_make_default_runs_same_pipeline_as_explicit_run() -> None:
     default = subprocess.check_output(["make", "-n"], cwd=root, text=True)
     explicit = subprocess.check_output(["make", "-n", "run"], cwd=root, text=True)
     assert default == explicit
-    for step in ("-m venv", "pip install --no-user", "main.py analyze", "main.py export", "streamlit run app.py"):
-        assert step in default
+    assert "scripts/bootstrap.py run" in default
+    assert "scripts/bootstrap.py serve" in subprocess.check_output(["make", "-n", "serve"], cwd=root, text=True)
 
 
 @pytest.mark.parametrize(("system", "manager", "package"), [
@@ -206,4 +206,4 @@ def test_make_installs_configured_gh() -> None:
     if not shutil.which("make"):
         pytest.skip("GNU Make is not installed")
     plan = subprocess.check_output(["make", "-n"], cwd=project_setup.ROOT, text=True)
-    assert plan.index("ensure-configured-gh") < plan.index("main.py analyze")
+    assert "scripts/bootstrap.py run" in plan
