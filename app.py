@@ -1141,7 +1141,10 @@ def render_research_metrics() -> None:
             continue
         if spec.chart and all(col in table for col in spec.chart):
             x, y = spec.chart
-            if spec.key == "churn_anomalies":
+            if spec.key == "kaplan_meier":
+                chart(px.line(table, x=x, y=y, color="repo", line_shape="hv", hover_data=["at_risk", "removed",
+                                                                                      "censored"]), spec.title)
+            elif spec.key == "churn_anomalies":
                 chart(px.line(table, x=x, y=y, color="repo", markers=True, hover_data=["robust_z", "anomaly"]),
                       spec.title)
             else:

@@ -365,3 +365,7 @@ entities are excluded from both numerator and denominator; cross-repository coup
 
 Weekly churn anomalies use a trailing eight-complete-week median and MAD. The robust score
 requires nonzero MAD; the warm-up and undefined baseline are not marked normal or anomalous.
+
+Kaplan–Meier estimates weight the observed line counts and right-censor survivors at the earlier
+of the selected end or collection timestamp. No independence-based confidence interval is reported
+because lines within commits/files are dependent; the existing mature-cohort tables remain available.

@@ -12,6 +12,7 @@ from contribution_analytics.change_size import change_sizes
 from contribution_analytics.coupling import module_coupling, temporal_coupling
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
+from contribution_analytics.kaplan_meier import kaplan_meier
 from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
 
 
@@ -56,6 +57,11 @@ SPECS: tuple[MetricSpec, ...] = (
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
                chart=("file_category", "physical_loc")),
+    MetricSpec('kaplan_meier', 'Kaplan–Meier line survival', 'Churn & Rework',
+               'Product of (1 - removals / at-risk lines) with right censoring; no independence-based CI.',
+               'First-parent cohort until selected end or snapshot; ignores author/bot filters', kaplan_meier,
+               requires=('rework_enabled',), source='Git',
+               coverage_key='rework', chart=('age_days', 'survival')),
     MetricSpec('churn_anomalies', 'Weekly churn anomalies', 'Churn & Rework',
                'Trailing eight-week median and MAD; robust z-score threshold 3.5; zero MAD is undefined.',
                'Complete weeks in selected ordinary-commit dates; no look-ahead', churn_anomalies,
