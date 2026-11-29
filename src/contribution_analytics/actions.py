@@ -87,7 +87,7 @@ ACTION_ERRORS = (ValueError, KeyError, TypeError, AttributeError, OSError, Runti
 
 def collect_actions(snapshot: dict, enabled: bool, *, database: Path | None = None, cache_key: str = "",
                     auth_scope: str | None = None, incremental: bool = False, hours: int = 168,
-                    fresh: bool = False, progress=None) -> dict:
+                    fresh: bool = False, progress=None, cache_minutes: int = 0) -> dict:
     """Collect retained workflow metadata with bounded-age incremental reconciliation."""
     if not enabled:
         return {"state": "disabled", "reason": "Enable github_actions_enabled and github_enabled."}
@@ -96,6 +96,15 @@ def collect_actions(snapshot: dict, enabled: bool, *, database: Path | None = No
         return {"state": "unavailable", "reason": "GitHub identity or authentication unavailable."}
     cache = SyncCache(database, "actions:" + (cache_key or identity), identity, auth_scope, hours,
                       enabled=incremental, fresh=fresh)
+    recent = cache.recent(cache_minutes)
+    if recent is not None:
+        # A malformed cached record must not bypass the normal validation/refresh path.
+        required = {"id", "workflow_id", "status", "conclusion", "attempt", "created_at", "started_at", "updated_at"}
+        if all(required.issubset(row) for row in recent["records"]):
+            if progress:
+                progress(f"Actions: reused {len(recent['records'])} bounded-age cached records; no API requests")
+            return {"state": "available", "records": recent["records"], "fetched_at": recent["last_at"],
+                    "full_reconciled_at": recent["full_at"], "reason": "Reused bounded-age retained workflow runs."}
     previous = cache.previous()
     if previous:
         try:

@@ -68,6 +68,8 @@ github_graphql_batch_size: 25
 
 # Bounded incremental workflow synchronization; periodic full reconciliation.
 github_actions_incremental_enabled: true
+# Opt-in: reuse complete retained workflow runs for N minutes (0 = always refresh).
+github_actions_cache_minutes: 0
 github_full_reconcile_hours: 168
 
 # Incremental issue/PR synchronization; full reconciliation bounds stale deletions.

@@ -133,7 +133,7 @@ def collect_workflows(name, snapshot, config, cache_key, auth_scope, fresh, prog
             snapshot, config["github_enabled"] and config["github_actions_enabled"],
             database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
             incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
-            fresh=fresh, progress=progress)
+            fresh=fresh, progress=progress, cache_minutes=config.get("github_actions_cache_minutes", 0))
 
 
 def collect_network(name, item, repository, config, cache_key, status, auth_scope, fresh, optimized, progress):
