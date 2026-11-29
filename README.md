@@ -462,7 +462,7 @@ Standard charts, explorers and dashboard exports are scoped to the active tab. I
 | Page or group | Available analytics |
 | --- | --- |
 | Overview, Repository Activity, Contributor Insights, Contributors | Commit counts, contributors, activity trends and repository distributions |
-| Git Commits, Commit Patterns, Contributions Calendar | Authored commit history, timing, streaks, Conventional Commits and change-size distributions |
+| Git Commits, Commit Patterns, Contributions Calendar | GitHub-style daily calendar, authored commit history, timing, streaks, Conventional Commits and change-size distributions |
 | Code Evolution, Lines of Code, Historical Trends | Current physical LoC, historical activity, additions, deletions and churn |
 | Churn & Rework | Normalization, concentration, rework, historical size, survival, anomalies, hotspots and PR correlations |
 | Repository Comparison, Project Comparison | Within-tab repository metrics and explicit cross-tab comparisons |
@@ -473,6 +473,40 @@ Standard charts, explorers and dashboard exports are scoped to the active tab. I
 | Code Quality | Python AST-based static metrics |
 | Data Explorer, Export Reports | Filtered data and generated reports |
 | Metric Definitions, Configuration / Data Sources | Formulas, scopes, collector prerequisites, source states and coverage |
+
+### Contributor activity profiles
+
+The **Contributions Calendar** uses a compact, Monday-first grid with one square per local authored date,
+month labels above the grid, and five theme-aware GitHub-style color levels. Zero commits are shown in the
+neutral color; dates outside the selected date range/year are blank. Color intensity is relative to the
+maximum observed daily count (at least four levels); hover over a cell for the exact date and commit count.
+
+In **Contributors**, select an individual Git contributor, confirm their linked GitHub account(s), and choose
+an activity year within the sidebar date range. The profile displays their authored-commit calendar, counts,
+coverage, and a four-direction activity overview (commits left, reviews up, issues right, PRs down).
+The existing comparison and ranking charts remain available below the profile. The profile charts support
+individual PNGs and the current-section PNG ZIP; the activity table supports CSV export.
+
+Identity links are suggested only from GitHub noreply email addresses, or can be explicitly configured in
+`settings.yaml` using the canonical Git contributor name:
+
+```yaml
+github_contributor_logins:
+  Ada Lovelace: [ada-lovelace]
+```
+
+The setting is optional and does not invalidate the collection cache. You can also choose accounts manually,
+including the GitHub-only option for a reviewer or issue author without a linked local Git identity.
+Confirm suggested accounts: Git author names and emails are not independent authentication.
+
+The four-axis percentages describe **observed activity in the selected repositories and dates**, not GitHub's
+profile contribution rules. Commits count distinct SHAs; issues and PRs count creations. Code review counts
+**distinct merged PRs reviewed before merge**, dated by merge, excluding self-review (including across linked
+accounts). The existing cache does not store individual review submission dates or review populations for
+open/unmerged PRs. Incomplete collection shows partial counts (`≥`, `*`); missing or unlinked categories show
+`N/A`, not zero. Zero total activity has no defined percentage. No new API collection or dependencies are
+required for these profiles.
+
 
 ### GitHub pages
 
