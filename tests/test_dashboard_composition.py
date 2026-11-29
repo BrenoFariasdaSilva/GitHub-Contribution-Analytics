@@ -15,3 +15,8 @@ def test_dashboard_metric_keys_exist_and_are_unique():
 def test_engineering_knowledge_risk_page():
     """Verify engineering knowledge risk page."""
     assert 'Engineering Knowledge Risk' in DASHBOARDS
+
+
+def test_contributor_lifecycle_page():
+    """Verify contributor lifecycle page."""
+    assert 'Contributor Lifecycle' in DASHBOARDS

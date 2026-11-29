@@ -23,4 +23,15 @@ DASHBOARDS: dict[str, Dashboard] = {
             'contributor_specialization',
         ),
     ),
+    'Contributor Lifecycle': Dashboard(
+        'First-observed onboarding is bounded by the configured Git history scope. Retention is '
+        'censored; contribution frequency and concentration are descriptive, not employee performance '
+        'scores. ',
+        (
+            'contributor_lifecycle',
+            'contributor_specialization',
+            'shared_file_collaboration',
+            'engineering_seasonality',
+        ),
+    ),
 }
