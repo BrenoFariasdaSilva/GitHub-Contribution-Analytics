@@ -116,3 +116,30 @@ def test_adaptive_batch_reduces_failed_query(monkeypatch):
     result = correlation.enrich_github(snapshot, True, batch_size=4)
     assert sizes[:2] == [4, 2]
     assert [r["number"] for r in result["pulls"]] == [1, 2, 3, 4]
+
+
+def test_parallel_pr_observations(monkeypatch):
+    """Independent detail and review requests overlap without losing partial coverage."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from contribution_analytics import correlation
+
+    ready = Event()
+
+    def detail(_):
+        """Wait until review collection is running."""
+        assert ready.wait(2)
+        return {"additions": 1, "deletions": 0, "merge_commit_sha": "sha"}
+
+    def reviews(_):
+        """Signal concurrent review retrieval."""
+        ready.set()
+        return []
+
+    monkeypatch.setattr(correlation, "api_object", detail)
+    monkeypatch.setattr(correlation, "api_pages", reviews)
+    pr = {"number": 1, "created_at": "2025-01-01T00:00:00Z", "merged_at": "2025-01-02T00:00:00Z"}
+    with ThreadPoolExecutor(2) as pool:
+        result = correlation.collect_pr("o/r", pr, pool)
+    assert result["additions"] == 1 and result["review_state"] == "available"

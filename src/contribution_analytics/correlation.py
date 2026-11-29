@@ -59,16 +59,20 @@ def apply_reviews(row: dict, reviews: list[dict]) -> None:
                    review_span_hours=(times[-1] - times[0]).total_seconds() / 3600)
 
 
-def collect_pr(identity: str, pr: dict) -> dict:
+def collect_pr(identity: str, pr: dict, request_pool=None) -> dict:
     """Fetch a merged PR and its complete review pages without changing metric semantics."""
     number = pr["number"]
     row = pr_row(pr)
+    detail_url = f"repos/{identity}/pulls/{number}"
+    review_url = f"repos/{identity}/pulls/{number}/reviews?per_page=100"
+    detail_job = request_pool.submit(api_object, detail_url) if request_pool else None
+    review_job = request_pool.submit(api_pages, review_url) if request_pool else None
     try:
-        apply_detail(row, api_object(f"repos/{identity}/pulls/{number}"))
+        apply_detail(row, detail_job.result() if detail_job else api_object(detail_url))
     except API_ERRORS:
         pass
     try:
-        apply_reviews(row, api_pages(f"repos/{identity}/pulls/{number}/reviews?per_page=100"))
+        apply_reviews(row, review_job.result() if review_job else api_pages(review_url))
     except API_ERRORS:
         pass
     row["detail_collected_at"] = datetime.now(timezone.utc).isoformat()
@@ -186,8 +190,9 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
                 progress(f"deep GitHub: completed {completed_before_rest + completed}/{expected} merged PRs")
     elif pending:
         # Preserve snapshot order regardless of completion order; at most workers active API calls.
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            jobs = {pool.submit(collect_pr, identity, pr): (index, pr) for index, pr in pending}
+        with (ThreadPoolExecutor(max_workers=workers) as requests,
+              ThreadPoolExecutor(max_workers=workers) as pool):
+            jobs = {pool.submit(collect_pr, identity, pr, requests): (index, pr) for index, pr in pending}
             for completed, job in enumerate(as_completed(jobs), 1):
                 index, pr = jobs[job]
                 results[index] = job.result()
