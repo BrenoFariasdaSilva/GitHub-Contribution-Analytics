@@ -31,6 +31,7 @@ from contribution_analytics.pr_size_review_latency import pr_size_review_latency
 from contribution_analytics.process_control import process_control
 from contribution_analytics.release_cadence import release_cadence
 from contribution_analytics.reviewer_concentration import reviewer_concentration
+from contribution_analytics.test_source_composition import test_source_composition
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('test_source_composition', 'Test and source composition', 'Lines of Code',
+               'Heuristically classified test/source files and physical lines, with test-to-source LoC ratio.',
+               'Current readable tracked paths; not test execution, assertion quality, or coverage percentage.',
+               test_source_composition,
+               requires=(), source='Git',
+               coverage_key=None, chart=('repo', 'test_to_source_loc_pct')),
     MetricSpec('dependency_inventory', 'Dependency manifest inventory', 'Files and Modules',
                'Current readable tracked paths matching known dependency manifests or lockfile names.',
                'Current configured file scope; excluded files are invisible; no package resolution or '
