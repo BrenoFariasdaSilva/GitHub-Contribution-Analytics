@@ -34,14 +34,18 @@ from contribution_analytics.github import (
     github_cache_scope,
     github_status,
     open_http,
+    scheduler_metrics,
 )
 from contribution_analytics.metrics import export_all
 from contribution_analytics.ownership import collect_ownership
+from contribution_analytics.performance import PerformanceRun, recent_performance
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
 from contribution_analytics.rework import collect_rework
 from contribution_analytics.snapshots import exclusive_lock
 from contribution_analytics.startup_policy import source_signature
 from contribution_analytics.workspaces import repository_tabs, scope_data, tab_export_dir
+
+PERFORMANCE: PerformanceRun | None = None
 
 
 def settings(args: argparse.Namespace) -> dict[str, object]:
@@ -55,17 +59,23 @@ def branding(args: argparse.Namespace) -> object:
 
 
 @contextmanager
-def timed_stage(progress, label: str):
+def timed_stage(progress, label: str, scope: str = ""):
     """Report the active operation and wall time without changing collection results."""
     progress(f"starting {label}")
     started = perf_counter()
     try:
         yield
     except BaseException:
-        progress(f"failed/interrupted {label} after {perf_counter() - started:.1f}s")
+        elapsed = perf_counter() - started
+        progress(f"failed/interrupted {label} after {elapsed:.1f}s")
+        if PERFORMANCE:
+            PERFORMANCE.record("cli", label, elapsed, scope=scope, status="failed")
         raise
     else:
-        progress(f"finished {label} in {perf_counter() - started:.1f}s")
+        elapsed = perf_counter() - started
+        progress(f"finished {label} in {elapsed:.1f}s")
+        if PERFORMANCE:
+            PERFORMANCE.record("cli", label, elapsed, scope=scope)
 
 
 def analyze(args: argparse.Namespace) -> None:
@@ -74,6 +84,9 @@ def analyze(args: argparse.Namespace) -> None:
         with exclusive_lock(ROOT / "data" / "cache" / "analysis.lock"):
             analyze_repositories(args)
     finally:
+        if PERFORMANCE:
+            for stage, value in scheduler_metrics().items():
+                PERFORMANCE.record("github", stage, value, unit="count")
         close_http()
 
 
@@ -85,13 +98,13 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
     progress("starting repository")
     cache_status = None
     if "url" in item:
-        with timed_stage(progress, "remote refresh"):
+        with timed_stage(progress, "remote refresh", scope="repo:" + name):
             repository, cache_status = resolve_remote(name, item["url"], ROOT / "data" / "repositories")
         progress(f"remote {cache_status}")
     else:
         repository = Path(item["path"])
     cache_key = hashlib.sha256(name.encode()).hexdigest()
-    with timed_stage(progress, "Git history and changed files"):
+    with timed_stage(progress, "Git history and changed files", scope="repo:" + name):
         repo_commits, repo_files, meta = analyze_repo(
             name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
             progress=progress, fresh=fresh)
@@ -99,19 +112,19 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
     meta["github_auth_scope"] = auth_scope
     if cache_status:
         meta["cache_status"] = cache_status
-    with timed_stage(progress, "current tracked lines of code"):
+    with timed_stage(progress, "current tracked lines of code", scope="repo:" + name):
         repo_loc = current_loc(name, repository, config)
-    with timed_stage(progress, "line provenance and rework"):
+    with timed_stage(progress, "line provenance and rework", scope="repo:" + name):
         if config["rework_enabled"] and str(cache_status).startswith("stale"):
             meta["rework"] = {"state": "unavailable",
                               "reason": "Remote history is stale; refresh before collecting."}
         else:
             meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
                                             progress=progress, fresh=fresh)
-    with timed_stage(progress, "code ownership"):
+    with timed_stage(progress, "code ownership", scope="repo:" + name):
         meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
                                                progress=progress, fresh=fresh)
-    with timed_stage(progress, "GitHub issues and pull requests"):
+    with timed_stage(progress, "GitHub issues and pull requests", scope="repo:" + name):
         meta["github"] = collect_github(item, repository, config, status,
                                         database=ROOT / "data" / "cache" / "analytics.sqlite3",
                                         cache_key=cache_key, auth_scope=auth_scope,
@@ -120,7 +133,7 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
         result = meta["github"][kind]
         detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
         progress(f"GitHub {kind}: {detail}")
-    with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases"):
+    with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases", scope="repo:" + name):
         meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
                                             workers=config["github_workers"], progress=progress,
                                             cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
@@ -128,19 +141,21 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
                                             database=ROOT / "data" / "cache" / "analytics.sqlite3",
                                             batch_size=0 if fresh else config["github_graphql_batch_size"],
                                             fresh=fresh)
-    with timed_stage(progress, "GitHub Actions"):
+    with timed_stage(progress, "GitHub Actions", scope="repo:" + name):
         meta["actions"] = collect_actions(
             meta["github"], config["github_enabled"] and config["github_actions_enabled"],
             database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
             incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
             fresh=fresh, progress=progress)
-    with timed_stage(progress, "Python static code quality"):
+    with timed_stage(progress, "Python static code quality", scope="repo:" + name):
         meta["quality"] = collect_quality(
             repository, config, progress=progress,
             cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
             fresh=fresh)
     progress(f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
              f"finished repository in {perf_counter() - started:.1f}s")
+    if PERFORMANCE:
+        PERFORMANCE.record("cli", "repository total", perf_counter() - started, scope="repo:" + name)
     return repo_commits, repo_files, repo_loc, meta
 
 
@@ -243,14 +258,14 @@ def export_reports(args: argparse.Namespace) -> None:
         output = tab_export_dir(ROOT, config, tab)
         key = hashlib.sha256(str(output).encode()).hexdigest()
         signature = group_signature(scoped, version, identity.title, identity.slug, config, str(start), str(end))
-        with timed_stage(progress, "standard reports"):
+        with timed_stage(progress, "standard reports", scope="tab:" + str(tab)):
             paths.extend(export_group(
                 output, manifests / f"{key}-standard.json", signature,
                 lambda folder: export_all(ROOT, *scoped, identity, str(config["timezone"]), output_dir=folder,
                                           github_enabled=config["github_enabled"], repositories=repositories),
                 reuse=reuse, progress=progress,
             ))
-        with timed_stage(progress, "advanced metrics and reports"):
+        with timed_stage(progress, "advanced metrics and reports", scope="tab:" + str(tab)):
             paths.extend(export_group(
                 output, manifests / f"{key}-advanced.json", signature,
                 lambda folder: export_tables(folder, advanced_tables(*scoped, repositories, config, start, end)),
@@ -295,6 +310,17 @@ def diagnostics(args: argparse.Namespace) -> None:
     print(f"GitHub: {github_status(config['github_enabled'])['reason']}")
 
 
+def performance_history(args: argparse.Namespace) -> None:
+    """Print the most recent locally recorded performance observations."""
+    rows = recent_performance(ROOT, args.limit)
+    if not rows:
+        print("No performance history; enable performance_history_enabled in settings.yaml and run make.")
+        return
+    frame = pd.DataFrame(rows)
+    frame["run_id"] = frame.run_id.str[:8]
+    print(frame.to_string(index=False))
+
+
 def tests(_: argparse.Namespace) -> None:
     """Run the project test suite through pytest."""
     import pytest
@@ -329,7 +355,13 @@ def main() -> None:
     diagnostics_parser.add_argument("--refresh", action="store_true", help="Clone or refresh remote caches")
     diagnostics_parser.set_defaults(func=diagnostics)
     actions.add_parser("test", help="Run tests").set_defaults(func=tests)
+    perf_parser = actions.add_parser("performance", help="Read locally persisted performance history")
+    perf_parser.add_argument("--limit", type=int, default=100)
+    perf_parser.set_defaults(func=performance_history)
     args = parser.parse_args()
+    global PERFORMANCE
+    if path.is_file() and load_config(path)["performance_history_enabled"]:
+        PERFORMANCE = PerformanceRun(ROOT)
     with timed_stage(partial(print, flush=True), args.action):
         args.func(args)
 

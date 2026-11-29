@@ -1,6 +1,7 @@
 """Shared GitHub API concurrency and bounded rate-limit backpressure."""
 from __future__ import annotations
 
+from collections import Counter
 from contextlib import contextmanager
 from threading import BoundedSemaphore, Lock
 from time import monotonic, sleep, time
@@ -15,6 +16,7 @@ class APIScheduler:
         self.lock = Lock()
         self.blocked_until = 0.0
         self.max_wait = max_wait
+        self.counts: Counter[str] = Counter()
 
     def defer(self, seconds: float) -> None:
         """Honor the longest observed backoff across workers."""
@@ -34,10 +36,19 @@ class APIScheduler:
                 if monotonic() + delay > deadline:
                     raise RuntimeError("GitHub API rate limit reached; retry after the server reset.")
                 sleep(delay)
+            with self.lock:
+                self.counts["dispatched API operations"] += 1
             yield
+
+    def metrics(self) -> dict[str, int]:
+        """Return a thread-safe snapshot; CLI pagination is counted as one operation."""
+        with self.lock:
+            return dict(self.counts)
 
     def observe(self, status: int, headers: dict, message: str = "") -> bool:
         """Record primary/secondary throttling without treating permission denial as a retry."""
+        with self.lock:
+            self.counts[f"HTTP {status}"] += 1
         remaining = headers.get("X-RateLimit-Remaining")
         exhausted = remaining == "0"
         throttled = status == 429 or (status == 403 and (

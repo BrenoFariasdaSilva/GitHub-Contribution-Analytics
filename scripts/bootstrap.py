@@ -7,14 +7,20 @@ import re
 import signal
 import subprocess
 import sys
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
+from contribution_analytics.performance import PerformanceRun  # noqa: E402
 from scripts.setup_cache import browser_signature, mark, verified  # noqa: E402
+
+PERFORMANCE: PerformanceRun | None = None
+STARTUP_EVENTS: list[tuple[str, float, str]] = []
 
 
 def run(*command: str) -> None:
@@ -59,6 +65,25 @@ def chrome(install: bool = False, *, use_cache: bool = False) -> bool:
     return False
 
 
+def record_startup(label: str, elapsed: float, status: str = "complete") -> None:
+    """Buffer early stages until the virtual environment can read the opt-in setting."""
+    if PERFORMANCE:
+        PERFORMANCE.record("startup", label, elapsed, status=status)
+    else:
+        STARTUP_EVENTS.append((label, elapsed, status))
+
+
+def configure_performance(python: str) -> None:
+    """Enable one local invocation ID across all child processes only when explicitly configured."""
+    global PERFORMANCE
+    if successful(python, str(ROOT / "scripts" / "startup_policy.py"), "--performance"):
+        PERFORMANCE = PerformanceRun(ROOT, uuid.uuid4().hex)
+        os.environ["CONTRIBUTION_ANALYTICS_RUN_ID"] = PERFORMANCE.run_id
+        for label, elapsed, status in STARTUP_EVENTS:
+            PERFORMANCE.record("startup", label, elapsed, status=status)
+    STARTUP_EVENTS.clear()
+
+
 @contextmanager
 def stage(label: str):
     """Print elapsed wall time even if an operation fails or is interrupted."""
@@ -67,10 +92,14 @@ def stage(label: str):
     try:
         yield
     except BaseException:
-        print(f"[Startup] Failed/interrupted {label} after {perf_counter() - started:.1f}s", flush=True)
+        elapsed = perf_counter() - started
+        record_startup(label, elapsed, "failed")
+        print(f"[Startup] Failed/interrupted {label} after {elapsed:.1f}s", flush=True)
         raise
     else:
-        print(f"[Startup] Finished {label} in {perf_counter() - started:.1f}s", flush=True)
+        elapsed = perf_counter() - started
+        record_startup(label, elapsed)
+        print(f"[Startup] Finished {label} in {elapsed:.1f}s", flush=True)
 
 
 def successful(*command: str) -> bool:
@@ -127,6 +156,8 @@ def launch_dashboard(python: str, started: float) -> None:
                 clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
                 if not announced and re.search(r"(?:Local URL|Network URL|External URL|URL):\s+https?://", clean):
                     announced = True
+                    record_startup("command to server ready", perf_counter() - started)
+                    record_startup("server startup", perf_counter() - launch_started)
                     print(f"[Startup] Streamlit server announced readiness in {perf_counter() - launch_started:.1f}s; "
                           f"total command-to-server time: {perf_counter() - started:.1f}s", flush=True)
         except KeyboardInterrupt:
@@ -199,6 +230,9 @@ def launch_during_refresh(python: str, started: float) -> None:
 
 def main() -> None:
     """Bootstrap dependencies or execute the application without GNU Make."""
+    global PERFORMANCE
+    PERFORMANCE = None
+    STARTUP_EVENTS.clear()
     started = perf_counter()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "run", "serve", "check-chrome", "ensure-chrome"])
@@ -221,6 +255,7 @@ def main() -> None:
             raise RuntimeError("No virtual environment; run make install first.")
         if not cached_snapshot_exists():
             raise RuntimeError("No complete processed cache; run make first.")
+        configure_performance(python)
         print("[Startup] Cache-only dashboard: no repository refresh or new exports.", flush=True)
         launch_dashboard(python, started)
         return
@@ -233,6 +268,7 @@ def main() -> None:
             install_packages(python, fresh=True)
         else:
             install_packages(python)
+    configure_performance(python)
     with stage("GitHub CLI check"):
         run(python, setup, "ensure-configured-gh")
     with stage("PNG renderer check"):

@@ -51,6 +51,7 @@ from contribution_analytics.metrics import (
     initial_repositories,
     summary,
 )
+from contribution_analytics.performance import PerformanceRun, recent_performance
 from contribution_analytics.privacy import public_metadata
 from contribution_analytics.research import SPECS, MetricContext, definitions, history_coverage, table_state
 from contribution_analytics.rework import historical_sizes, provenance_data, recent_rework, rework_hotspots
@@ -1195,6 +1196,13 @@ elif page == "Export Reports":
     )
 else:
     st.title("Configuration / data sources")
+    if CONFIG["performance_history_enabled"]:
+        st.subheader("Local performance history")
+        recent = recent_performance(ROOT, 100)
+        if recent:
+            st.dataframe(pd.DataFrame(recent), hide_index=True)
+        else:
+            st.info("No performance observations collected yet. Run `make`.")
     st.subheader("Optional metric configuration")
     st.caption(f"Active settings file: `{CONFIG_PATH.name}`. Enabled means configured, not necessarily collected.")
     st.dataframe(pd.DataFrame(feature_status(CONFIG)), hide_index=True)
@@ -1274,6 +1282,8 @@ if not st.session_state.get("startup_timing_reported"):
         elapsed = perf_counter() - float(os.environ.get("CONTRIBUTION_ANALYTICS_STARTED", "nan"))
         if math.isfinite(elapsed) and elapsed >= 0:
             print(f"[Startup] First dashboard page script completed in {elapsed:.1f}s from command start", flush=True)
+            if CONFIG["performance_history_enabled"] and os.environ.get("CONTRIBUTION_ANALYTICS_RUN_ID"):
+                PerformanceRun(ROOT).record("startup", "first dashboard script", elapsed, once=True)
     except ValueError:
         pass
     st.session_state["startup_timing_reported"] = True

@@ -15,6 +15,8 @@ from contribution_analytics.startup_policy import compatible_snapshot  # noqa: E
 def main() -> None:
     """Exit successfully only when the explicitly configured background mode is safe."""
     config = load_config(config_path(None, ROOT))
+    if "--performance" in sys.argv[1:]:
+        raise SystemExit(0 if config["performance_history_enabled"] else 1)
     if config["startup_mode"] != "stale_while_revalidate":
         raise SystemExit(1)
     scope = github_cache_scope() if config["github_enabled"] else None

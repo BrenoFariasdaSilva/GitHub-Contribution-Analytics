@@ -85,6 +85,7 @@ The setup pipeline creates `.venv` and installs the packages in [requirements.tx
 | streamlit | `>=1.40,<2` | Dashboard |
 | PyYAML | `>=6.0,<7` | Configuration |
 | kaleido | `>=1,<2` | Static PNG rendering |
+| `requests` | `>=2.27,<3` | Persistent authenticated GitHub HTTP sessions |
 | pytest | `>=8.0,<9` | Automated tests |
 | ruff | `>=0.8,<1` | Linting and formatting |
 
@@ -227,13 +228,64 @@ After changing collector flags, scopes or exclusions, run `make analyze` and rel
 ### Performance and cache settings
 
 ```yaml
-github_workers: 1          # 1–4 concurrent merged-PR enrichment workers
-github_pr_cache_hours: 0   # 0 = always refresh; 1–720 = maximum observation age
+github_workers: 1                   # 1–4 per-repository PR fallback workers
+github_pr_cache_hours: 0            # 0 = strict fresh PR observations, otherwise 1–720
+repository_workers: 1              # 1–8 independent repositories
+github_global_max_concurrency: 4    # shared limit of 1–4 API operations
+github_transport: cli              # cli, http, or auto
+github_graphql_batch_size: 0        # 0 = REST only; 1–25 PRs per GraphQL query
+github_conditional_requests: false
+github_incremental_enabled: false
+github_actions_incremental_enabled: false
+github_full_reconcile_hours: 168    # 1–720 hours between complete population checks
+startup_mode: refresh_first        # or stale_while_revalidate
+incremental_exports: false
+png_on_demand: false
+performance_history_enabled: false
 ```
 
-These are the conservative example defaults. A small worker count (such as 2 or 3) and a bounded PR cache (such as 168 hours) can reduce repeated API work substantially. The latter is an explicit freshness trade-off: edits, review dismissals or access changes may not change a PR's update timestamp. Reuse requires a fresh matching PR identity and revision, a verified authentication scope, complete successful details and reviews, and an unexpired original collection timestamp. Failed or partial results are retried. Issue and PR lists, bug labels, releases and retained workflow runs still refresh. Set the cache age to zero for strict fresh PR observations, or use `make refresh` to bypass collector caches on demand.
+The example defaults retain synchronous startup and complete GitHub population collection. For a large
+workspace, opt into the incremental flags, persistent HTTP (`auto`), a GraphQL batch size of 25, a
+small repository worker count (e.g. 4), and bounded PR reuse (e.g. 168 hours). The global request
+scheduler limits combined worker concurrency; permission failures are not retried as rate limits.
+The HTTP client resolves authentication through gh once, retains the credential in memory, and
+reuses per-worker connections. If the token cannot be resolved, the CLI is the fallback. GraphQL
+uses the same PR metrics as REST, and incomplete review connections or mismatched PR revisions
+are fetched through complete REST pagination. Conditional requests validate each REST page independently.
 
-Local incremental caches live in ignored `data/` directories. Ordinary numstat bodies are reused by commit SHA while reachable history and decorations are read afresh; static Python AST results are reused by committed blob identity. Ownership and provenance retain results only when their history and policy checks permit safe reuse. Configuration changes, incompatible cache schemas, rewritten histories and unsafe Git policies trigger the appropriate recomputation. Current working-tree LoC is still measured on each analysis, including uncommitted changes to tracked files.
+Incremental issue/PR updates use overlapping synchronization boundaries and stable record identities;
+PR pages are traversed in updated-descending order using HTTP. Actions refreshes runs created within
+at least the past 31 days and older unfinished runs; saturated filtered windows are split, with full
+collection as fallback. Deleted, transferred, retention-expired or older changed observations may
+remain until full reconciliation. The age of the last full population check is exposed in coverage.
+This is bounded freshness, not exact real-time equivalence. PR details and reviews are reused only
+for complete, unexpired observations with a matching fresh PR revision and authenticated scope.
+Review edits or access changes may not update a PR timestamp. Run `make refresh` for fresh full
+collection, unconditional REST requests and report rebuilding. Failed observations are not silently
+reported as zero or published as successful fresh data.
+
+#### Local cache layout
+
+| Location | Contents |
+| --- | --- |
+| `data/cache/analytics.sqlite3` | Versioned PR, issue, Actions and conditional REST response records |
+| `data/cache/github-pr/` | Legacy compatible PR JSON entries, migrated lazily to SQLite |
+| `data/cache/history/` | Incremental ordinary Git numstat records |
+| `data/cache/quality/` | Python AST results by committed blob |
+| `data/rework/` | First-parent line provenance |
+| `data/ownership/` | Committed Git blame attribution |
+| `data/cache/exports/` | Report content and input manifests |
+| `data/cache/setup/` | Successful environment and browser verification stamps (up to 24 hours) |
+| `data/cache/performance.sqlite3` | Opt-in local timing and API operation history |
+| `data/processed/snapshots/` | Immutable processed generations selected by `data/processed/CURRENT` |
+| `data/repositories/` | Managed remote Git clones |
+
+All are ignored by Git. Existing legacy processed files are readable until a new generation is
+published. Retired generations remain on disk to avoid deleting an active reader's snapshot;
+with all dashboard/collector processes stopped, retain the generation named by `CURRENT` and
+remove older generations manually if needed. Do not delete the active generation or blindly clear
+`data/`; full refresh does not require deleting caches. Local Git caches continue to check reachable
+history, configuration and repository policy; working-tree LoC is measured afresh on every analysis.
 
 ## Install and run
 
@@ -247,9 +299,9 @@ With Python 3.12+ and GNU Make installed:
 make
 ```
 
-`make` is equivalent to `make run`. It refreshes repositories and mutable GitHub observations, reuses eligible collector caches, generates reports and starts Streamlit. For a quick reopening without any refresh, use `make serve`; for reports from existing processed data, use `make export-cached`. Use `make refresh` to bypass persistent collector caches and launch with newly calculated reports. The first run after an upgrade or cache invalidation may remain expensive.
+`make` is equivalent to `make run`. It refreshes repositories and mutable GitHub observations, reuses eligible collector caches, generates reports and starts Streamlit. With `startup_mode: stale_while_revalidate`, a compatible previously published generation is served immediately while a supervised local worker performs analysis and exports. The first run, changed source policy or unverifiable/changed GitHub authentication uses synchronous startup. The dashboard shows refresh status and reloads after atomic analysis publication; reports may finish afterward. Closing the server stops its owned worker. For a quick reopening without any refresh, use `make serve`; for reports from existing processed data, use `make export-cached`. Use `make refresh` to bypass persistent collector caches and launch with newly calculated reports. The first run after an upgrade or cache invalidation may remain expensive.
 
-Startup output reports dependency checks, per-repository collector durations, cache hits/misses, per-tab export durations and total time through Streamlit's server-ready announcement. The first successful dashboard script completion is reported separately; this is not a measurement of browser painting. Timing begins in the bootstrap process, excluding negligible Make/process startup overhead.
+Startup output reports dependency checks, per-repository collector durations, cache hits/misses, per-tab export durations and total time through Streamlit's server-ready announcement. With `performance_history_enabled: true`, these stage timings and API operation counters are retained locally; view them with `make performance` or Configuration / Data Sources. CLI pagination counts as one scheduler operation rather than an exact count of HTTP requests. The first successful dashboard script completion is reported separately; this is not a measurement of browser painting. Timing begins in the bootstrap process, excluding negligible Make/process startup overhead.
 
 On Windows, GNU Make must be installed separately. The Makefile selects `.venv/Scripts/python.exe` on Windows and `.venv/bin/python` on macOS/Linux. It uses the Windows Python launcher (`py -3`) or `python3` elsewhere; override `PYTHON` if needed.
 
@@ -360,6 +412,7 @@ Run Make commands from the application root:
 | `make export-cached` | Generate reports from existing processed data without collection |
 | `make export` | Refresh analysis and generate reports |
 | `make diagnostics` | Check configuration and repository/cache states |
+| `make performance` | Show recent private local execution timings and API operation counters |
 | `make check-git` | Check Git without installing it |
 | `make ensure-git` / `make install-git` | Check and offer to install Git |
 | `make check-gh` | Check GitHub CLI |
@@ -412,6 +465,8 @@ Standard charts, explorers and dashboard exports are scoped to the active tab. I
 ### GitHub pages
 
 **Issues** and **Pull Requests** display dated opening, latest closure and PR merge events, activity by day, repository and GitHub author, current-state totals, per-repository coverage and filtered CSV/PNG downloads. The event charts respect the active tab, selected repositories, local timezone, date range and bot filter. Select GitHub authors separately: Git commit identities cannot reliably be mapped to GitHub logins. Current-state totals include all creation dates for the selected authors/repositories and are labeled separately. Research lifecycle tables use their own documented event/snapshot scope; Git author filters are not GitHub identity filters.
+
+With `png_on_demand: true`, individual charts keep their high-resolution PNG export behind a Prepare PNG button; the ZIP option remains unchanged. Filtered research tables and comparisons reuse bounded in-memory results keyed by the processed generation, configuration and filters.
 
 ### Metric availability
 
@@ -517,6 +572,8 @@ The standard-library AST collector measures function decision complexity, physic
 
 ## Exports
 
+With `incremental_exports: true`, a complete unchanged report group is reused only when its exact inputs, analytics code version and file digests match. Changed groups are recalculated and only changed artifact bytes are replaced. Fresh observation timestamps can require recalculation even if source commits did not change. Files are published atomically individually; export status indicates when the full set is being regenerated.
+
 The dashboard provides filtered CSV downloads and high-resolution PNG options for charts. **Prepare all PNG assets (ZIP)** renders and packages the available local-data charts for the selected filters; GitHub page charts have individual PNG downloads. Charts and PNGs use the active light or dark theme with the same explicit colors, stable repository colors and chart-specific scales. PNG failures are reported rather than generating invalid downloads.
 
 CLI CSV, JSON and HTML reports are generated under `exports/` for legacy configuration, or `exports/tabs/<tab-slug>-<hash>/` for separate project tabs. Advanced tables are generated alongside standard reports with scope and coverage information. Cross-tab reports are explicitly written to `exports/comparison/` rather than inside an individual tab. CLI comparisons use a common range from the earliest observed history through today, with bots included; dashboard downloads reflect their respective page filters.
@@ -531,7 +588,7 @@ Generated data remains local to the application; local settings, caches and gene
 
 ### Authentication and access
 
-Git history from public repositories requires no GitHub login. GitHub API analytics for public or private repositories use authenticated `gh`. Existing `GH_TOKEN` / `GITHUB_TOKEN` environment authentication is supported by `gh`; never put credentials in `settings.yaml`. Fine-grained tokens need appropriate repository read permissions (Issues, Pull requests and Actions as applicable); organization SSO authorization may be necessary. GitHub.com is supported; other hosts are not inferred. No API writes, PR creation or issue updates occur. `github_enabled: false` skips GitHub CLI setup/API calls and hides cached GitHub data, preserving Git-only analytics.
+Git history from public repositories requires no GitHub login. GitHub API analytics for public or private repositories use authenticated `gh` or the persistent HTTP transport authenticated through `gh`. Existing `GH_TOKEN` / `GITHUB_TOKEN` environment authentication is supported by `gh`; never put credentials in `settings.yaml`. Fine-grained tokens need appropriate repository read permissions (Issues, Pull requests and Actions as applicable); organization SSO authorization may be necessary. GitHub.com is supported; other hosts are not inferred. No API writes, PR creation or issue updates occur. `github_enabled: false` skips GitHub CLI setup/API calls and hides cached GitHub data, preserving Git-only analytics.
 
 ### Collection and coverage
 

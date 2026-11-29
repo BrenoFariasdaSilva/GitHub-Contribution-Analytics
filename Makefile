@@ -8,7 +8,7 @@ PYTHON ?= python3
 VENV_PYTHON := .venv/bin/python
 endif
 
-.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run refresh serve export-cached analyze-fresh diagnostics clean
+.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run refresh serve export-cached analyze-fresh diagnostics performance clean
 
 check-git:
 	$(PYTHON) scripts/project_setup.py check-git
@@ -70,6 +70,9 @@ export-cached:
 
 diagnostics: install
 	$(PYTHON) scripts/project_setup.py run $(VENV_PYTHON) main.py diagnostics
+
+performance:
+	$(VENV_PYTHON) main.py performance
 
 clean:
 	$(PYTHON) scripts/project_setup.py clean

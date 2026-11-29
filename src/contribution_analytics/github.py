@@ -67,6 +67,11 @@ def resolve_github(item: dict[str, Any], repository: Path) -> str | None:
         return None
 
 
+def scheduler_metrics() -> dict[str, int]:
+    """Report the process-wide request scheduler counters without sensitive response data."""
+    return SCHEDULER.metrics()
+
+
 def configure_scheduler(limit: int) -> None:
     """Install one request budget before starting repository workers."""
     global SCHEDULER
