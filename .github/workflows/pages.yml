@@ -40,7 +40,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: "$RUNNER_TEMP/pages"
+          path: ${{ runner.temp }}/pages
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
