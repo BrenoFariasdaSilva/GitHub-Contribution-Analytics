@@ -38,3 +38,22 @@ def test_scheduler_distinguishes_permission_and_throttle():
     assert scheduler.observe(429, {"Retry-After": "60"})
     with pytest.raises(RuntimeError, match="rate limit"), scheduler.slot():
         pytest.fail("A rate-limited request was dispatched")
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected_delay"),
+    [({"Retry-After": "bad"}, 60), ({"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "120"}, 20), ({}, 60)],
+)
+def test_scheduler_backoff_variants(headers, expected_delay, monkeypatch):
+    """Malformed retry values and primary exhaustion retain bounded, explicit backoff."""
+    from unittest.mock import Mock
+
+    from contribution_analytics import api_scheduler
+
+    scheduler = APIScheduler(4)
+    monkeypatch.setattr(api_scheduler, "time", lambda: 100)
+    defer = Mock()
+    monkeypatch.setattr(scheduler, "defer", defer)
+    assert scheduler.observe(429, headers)
+    defer.assert_called_once_with(expected_delay)
+    assert scheduler.metrics() == {"HTTP 429": 1}

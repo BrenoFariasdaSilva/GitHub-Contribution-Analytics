@@ -73,3 +73,90 @@ def test_reject_unsafe_api_destinations(url):
     """Do not reinterpret non-HTTPS absolute URLs as relative API endpoints."""
     with pytest.raises(ValueError, match="destination"):
         safe_url(url)
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 500])
+def test_http_non_retryable_errors_close_response(status, monkeypatch):
+    """Reject permission and ordinary server errors without retrying or retaining a response."""
+    from unittest.mock import Mock
+
+    client = GitHubHTTP("fixture")
+    response = Mock(status_code=status, headers={}, text="permission denied")
+    request = Mock(return_value=response)
+    monkeypatch.setattr(client.session(), "request", request)
+    with pytest.raises(RuntimeError, match=f"HTTP {status}"):
+        client.request("repos/o/r")
+    request.assert_called_once()
+    response.close.assert_called_once()
+    client.close()
+
+
+def test_http_transient_errors_retry_once(monkeypatch):
+    """A transient 503 is closed before one retry and successful data is returned."""
+    from unittest.mock import Mock
+
+    from contribution_analytics import http_client
+
+    client = GitHubHTTP("fixture")
+    bad = Mock(status_code=503, headers={})
+    good = Mock(status_code=200, headers={})
+    request = Mock(side_effect=[bad, good])
+    monkeypatch.setattr(client.session(), "request", request)
+    monkeypatch.setattr(http_client, "sleep", lambda _: None)
+    assert client.request("repos/o/r") is good
+    assert request.call_count == 2
+    bad.close.assert_called_once()
+    assert request.call_args.kwargs["allow_redirects"] is False
+    client.close()
+
+
+def test_http_connection_failure_is_bounded(monkeypatch):
+    """Connection errors retry exactly once without exposing upstream details."""
+    from unittest.mock import Mock
+
+    import requests
+
+    from contribution_analytics import http_client
+
+    client = GitHubHTTP("fixture")
+    request = Mock(side_effect=requests.ConnectionError("secret upstream error"))
+    monkeypatch.setattr(client.session(), "request", request)
+    monkeypatch.setattr(http_client, "sleep", lambda _: None)
+    with pytest.raises(RuntimeError, match="GitHub HTTP connection failed") as error:
+        client.request("repos/o/r")
+    assert request.call_count == 2
+    assert "secret" not in str(error.value)
+    client.close()
+
+
+def test_graphql_rejects_wrong_endpoint(monkeypatch):
+    """GraphQL queries cannot be sent to arbitrary REST endpoints."""
+    client = GitHubHTTP("fixture")
+    monkeypatch.setattr(client, "session", lambda: pytest.fail("Unexpected network access"))
+    with pytest.raises(ValueError, match="official API endpoint"):
+        client.request("repos/o/r", query="{ viewer { login } }")
+
+
+def test_unexpected_304_is_not_a_successful_empty_snapshot(monkeypatch):
+    """Reject not-modified responses when no compatible local representation exists."""
+    client = GitHubHTTP("fixture")
+    monkeypatch.setattr(client, "request", lambda *a, **kw: SimpleNamespace(status_code=304))
+    with pytest.raises(ValueError, match="Unexpected 304"):
+        client.rest("repos/o/r/issues")
+
+
+def test_pagination_rejects_cycle_and_invalid_payload(monkeypatch):
+    """A cycle or malformed page cannot publish a partial issue population."""
+    client = GitHubHTTP("fixture")
+    endpoint = "https://api.github.com/repos/o/r/issues"
+    monkeypatch.setattr(client, "rest", lambda _: ([{"id": 1}], endpoint))
+    with pytest.raises(ValueError, match="cycle"):
+        client.pages(endpoint)
+    monkeypatch.setattr(client, "rest", lambda _: ({"message": "invalid"}, None))
+    with pytest.raises(ValueError, match="list page"):
+        client.pages(endpoint)
+    with pytest.raises(ValueError, match="Unsupported HTTP page projection"):
+        client.pages(endpoint, ".unknown")
+    monkeypatch.setattr(client, "rest", lambda _: ([], None))
+    with pytest.raises(ValueError, match="Expected GitHub API object"):
+        client.object(endpoint)
