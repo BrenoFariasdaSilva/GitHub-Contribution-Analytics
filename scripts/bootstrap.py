@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import signal
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -130,6 +131,59 @@ def launch_dashboard(python: str, started: float) -> None:
             raise SystemExit(code)
 
 
+def cached_snapshot_exists() -> bool:
+    """Recognize both legacy processed files and newly published generation directories."""
+    folder = ROOT / "data" / "processed"
+    marker = folder / "CURRENT"
+    try:
+        if marker.is_file():
+            value = marker.read_text(encoding="utf-8").strip()
+            if not re.fullmatch(r"[0-9a-f]{32}", value):
+                return False
+            folder = folder / "snapshots" / value
+        return all((folder / name).is_file() for name in ("commits.csv", "files.csv", "loc.csv", "metadata.json"))
+    except OSError:
+        return False
+
+
+def stop_worker(process) -> None:
+    """Stop only the owned refresh subprocess tree when the dashboard exits."""
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        else:
+            process.kill()
+        process.wait()
+
+
+def launch_during_refresh(python: str, started: float) -> None:
+    """Serve the previous generation while a supervised local worker refreshes it."""
+    print("[Startup] Serving the last compatible snapshot; refreshing in a local worker.", flush=True)
+    if os.name == "nt":
+        from project_setup import refresh_windows_path
+
+        refresh_windows_path()
+    worker = subprocess.Popen([python, "scripts/refresh_worker.py"], cwd=ROOT, start_new_session=os.name != "nt")
+    try:
+        launch_dashboard(python, started)
+    finally:
+        stop_worker(worker)
+
+
 def main() -> None:
     """Bootstrap dependencies or execute the application without GNU Make."""
     started = perf_counter()
@@ -152,8 +206,7 @@ def main() -> None:
         python = str(ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
         if not Path(python).is_file():
             raise RuntimeError("No virtual environment; run make install first.")
-        if not all((ROOT / "data" / "processed" / name).is_file() for name in
-                   ("commits.csv", "files.csv", "loc.csv", "metadata.json")):
+        if not cached_snapshot_exists():
             raise RuntimeError("No complete processed cache; run make first.")
         print("[Startup] Cache-only dashboard: no repository refresh or new exports.", flush=True)
         launch_dashboard(python, started)
@@ -169,6 +222,9 @@ def main() -> None:
     with stage("PNG renderer check"):
         run(python, __file__, "ensure-chrome")
     if args.action == "run":
+        if not args.fresh and successful(python, str(ROOT / "scripts" / "startup_policy.py")):
+            launch_during_refresh(python, started)
+            return
         with stage("repository analysis"):
             command = ("--fresh",) if args.fresh else ()
             run(python, setup, "run", python, "main.py", "analyze", "--repo", "all", *command)

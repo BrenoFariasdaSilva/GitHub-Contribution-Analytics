@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -50,6 +51,8 @@ from contribution_analytics.metrics import (
 from contribution_analytics.privacy import public_metadata
 from contribution_analytics.research import SPECS, MetricContext, definitions, history_coverage, table_state
 from contribution_analytics.rework import historical_sizes, provenance_data, recent_rework, rework_hotspots
+from contribution_analytics.snapshots import exclusive_lock, snapshot_path
+from contribution_analytics.startup_policy import source_signature
 from contribution_analytics.survival import HORIZONS, half_life, survival_table
 from contribution_analytics.workspaces import (
     matching_file_changes,
@@ -100,19 +103,18 @@ download_slug = f"{BRANDING.slug}-{export_dir.name}" if "tabs" in CONFIG else BR
 
 
 @st.cache_data
-def data(cache_version: tuple[int, ...]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, object]]]:
+def data(cache_version: tuple, folder: str) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, object]]]:
     """Load the dashboard data, invalidating Streamlit's cache when analysis files change."""
-    return load_data(ROOT / "data" / "processed")
+    return load_data(Path(folder))
 
 
 try:
-    cache_dir = ROOT / "data" / "processed"
-    cache_version = tuple(
-        (cache_dir / name).stat().st_mtime_ns for name in ("commits.csv", "files.csv", "loc.csv", "metadata.json")
-    )
-    all_commits, all_files, all_loc, all_metadata = data(cache_version)
+    cache_dir = snapshot_path(ROOT / "data" / "processed")
+    cache_version = (str(cache_dir), *((cache_dir / name).stat().st_mtime_ns for name in
+                                      ("commits.csv", "files.csv", "loc.csv", "metadata.json")))
+    all_commits, all_files, all_loc, all_metadata = data(cache_version, str(cache_dir))
     commits, file_changes, loc, metadata = scope_data(all_commits, all_files, all_loc, all_metadata, TABS[active_tab])
-except FileNotFoundError:
+except (FileNotFoundError, ValueError):
     st.error("No processed data. Run `python main.py analyze --repo all` first.")
     st.stop()
 
@@ -122,6 +124,38 @@ if any((item.get("history_scope", "all_refs") != CONFIG["history_scope"]
        for item in all_metadata):
     st.error("Cached history/file scope differs from settings. Run `make analyze` for all repositories.")
     st.stop()
+
+if any(item.get("source_signature") is not None and (
+        item["name"] not in CONFIG["repositories"] or
+        item["source_signature"] != source_signature(CONFIG["repositories"][item["name"]], CONFIG)
+) for item in all_metadata):
+    st.error("Cached repository configuration differs from settings. Run `make analyze` for all repositories.")
+    st.stop()
+
+
+@st.fragment(run_every="2s")
+def refresh_status() -> None:
+    """Display the local worker phase and reload after an atomically published generation."""
+    try:
+        current = snapshot_path(ROOT / "data" / "processed")
+        if current != cache_dir:
+            st.rerun()
+        status_path = ROOT / "data" / "cache" / "refresh-status.json"
+        status = json.loads(status_path.read_text(encoding="utf-8"))
+        if status.get("stage") in {"analyzing", "exporting"}:
+            try:
+                with exclusive_lock(ROOT / "data" / "cache" / "refresh.lock"):
+                    st.warning("A previous local refresh was interrupted. Showing the last complete snapshot.")
+            except RuntimeError:
+                st.info(f"Local refresh: {status['stage']}. Showing the last complete analysis snapshot.")
+        elif status.get("stage") == "failed":
+            st.warning("Local refresh failed; previous complete analysis retained. See the terminal.")
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+if CONFIG["startup_mode"] == "stale_while_revalidate":
+    refresh_status()
 
 pages = [
     "Overview",

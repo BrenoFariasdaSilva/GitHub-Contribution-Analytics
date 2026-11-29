@@ -72,3 +72,5 @@ github_conditional_requests: false
 github_global_max_concurrency: 4
 # Independent local repository jobs; the global API budget remains shared.
 repository_workers: 1
+# Serve the last compatible dataset during local refresh when explicitly enabled.
+startup_mode: refresh_first

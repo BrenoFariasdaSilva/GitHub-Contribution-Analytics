@@ -38,6 +38,8 @@ from contribution_analytics.metrics import export_all
 from contribution_analytics.ownership import collect_ownership
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
 from contribution_analytics.rework import collect_rework
+from contribution_analytics.snapshots import exclusive_lock
+from contribution_analytics.startup_policy import source_signature
 from contribution_analytics.workspaces import repository_tabs, scope_data, tab_export_dir
 
 
@@ -68,7 +70,8 @@ def timed_stage(progress, label: str):
 def analyze(args: argparse.Namespace) -> None:
     """Ensure persistent API connections are closed even after interruption."""
     try:
-        analyze_repositories(args)
+        with exclusive_lock(ROOT / "data" / "cache" / "analysis.lock"):
+            analyze_repositories(args)
     finally:
         close_http()
 
@@ -91,6 +94,8 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
         repo_commits, repo_files, meta = analyze_repo(
             name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
             progress=progress, fresh=fresh)
+    meta["source_signature"] = source_signature(item, config)
+    meta["github_auth_scope"] = auth_scope
     if cache_status:
         meta["cache_status"] = cache_status
     with timed_stage(progress, "current tracked lines of code"):
@@ -157,7 +162,8 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     auth_scope = None
     if ((config["github_deep_enabled"] and config["github_pr_cache_hours"])
             or config["github_actions_incremental_enabled"] or config["github_incremental_enabled"]
-            or config["github_conditional_requests"]) and status["state"] == "available":
+            or config["github_conditional_requests"] or config["startup_mode"] == "stale_while_revalidate"
+            ) and status["state"] == "available":
         with timed_stage(partial(print, flush=True), "GitHub cache authentication scope"):
             auth_scope = github_cache_scope()
         if not auth_scope:
@@ -208,6 +214,12 @@ def analyze_repositories(args: argparse.Namespace) -> None:
 
 
 def export(args: argparse.Namespace) -> None:
+    """Allow one report writer at a time, even during background refresh."""
+    with exclusive_lock(ROOT / "data" / "cache" / "export.lock"):
+        export_reports(args)
+
+
+def export_reports(args: argparse.Namespace) -> None:
     """Generate public-facing exports from the local analysis cache."""
     commits, files, loc, metadata = load_data(ROOT / "data" / "processed")
     config = settings(args)

@@ -8,7 +8,8 @@ from typing import Any
 
 def public_metadata(metadata: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Remove local paths and embedded GitHub records (exported separately with coverage)."""
-    private = {"path", "github", "rework", "github_deep", "ownership", "actions", "quality"}
+    private = {"path", "github", "rework", "github_deep", "ownership", "actions", "quality",
+               "source_signature", "github_auth_scope"}
     return [{key: value for key, value in item.items() if key not in private} for item in metadata]
 
 

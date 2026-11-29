@@ -12,6 +12,7 @@ import pandas as pd
 
 from contribution_analytics.file_classification import classification_signature, classify_path
 from contribution_analytics.history_cache import history_records
+from contribution_analytics.snapshots import new_snapshot, snapshot_path
 
 RECORD = "\x1e"
 FIELD = "\x1f"
@@ -258,14 +259,15 @@ def save_data(
     output: Path, commits: pd.DataFrame, files: pd.DataFrame, loc: pd.DataFrame, metadata: list[dict[str, Any]]
 ) -> None:
     """Persist local analysis cache files, including private local metadata."""
-    output.mkdir(parents=True, exist_ok=True)
-    for label, frame in {"commits": commits, "files": files, "loc": loc}.items():
-        frame.to_csv(output / f"{label}.csv", index=False)
-    (output / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    with new_snapshot(output) as folder:
+        for label, frame in {"commits": commits, "files": files, "loc": loc}.items():
+            frame.to_csv(folder / f"{label}.csv", index=False)
+        (folder / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
 
 def load_data(output: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, Any]]]:
     """Load locally cached analysis data and normalize commit timestamps."""
+    output = snapshot_path(output)
     frames = [pd.read_csv(output / f"{label}.csv", dtype={"repo": str}) for label in ("commits", "files", "loc")]
     commits = frames[0]
     for column in ("author_date", "committer_date"):
