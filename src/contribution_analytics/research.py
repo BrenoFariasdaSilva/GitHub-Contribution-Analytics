@@ -323,6 +323,9 @@ def table_state(ctx: MetricContext, spec: MetricSpec) -> tuple[pd.DataFrame, pd.
                       commits=ctx.commits[ctx.commits.repo.isin(available)],
                       files=ctx.files[ctx.files.repo.isin(available)] if "repo" in ctx.files else ctx.files,
                       loc=ctx.loc[ctx.loc.repo.isin(available)] if "repo" in ctx.loc else ctx.loc)
+    if spec.coverage_key and spec.coverage_key.endswith("_coverage") and not coverage.empty:
+        available = coverage.loc[coverage.state.isin(["available", "partial"]), "repo"].tolist()
+        ctx = replace(ctx, repositories=available)
     table = spec.calculate(ctx)
     state = "partial" if not coverage.empty and not coverage.state.eq("available").all() else (
         "no observations" if table.empty else "available")
