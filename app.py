@@ -294,10 +294,14 @@ def filter_key(name: str) -> str:
     return f"{name}:{export_dir.name}:{st.session_state.get('tab_generation', 0)}"
 
 
+def persist_page() -> None:
+    """Persist the selected section independently of data-dependent widgets."""
+    st.query_params["page"] = st.session_state["page_selector"]
+
+
 def persist_navigation() -> None:
     """Make browser reload restore dashboard scope without server-side state."""
     current_dates = st.session_state[filter_key("date_range_filter")]
-    st.query_params["page"] = st.session_state["page_selector"]
     st.query_params["repo"] = st.session_state[filter_key("repository_filter")]
     st.query_params["repos"] = "none" if not st.session_state[filter_key("repository_filter")] else "selected"
     st.query_params["contributor"] = st.session_state[filter_key("contributor_filter")]
@@ -309,7 +313,7 @@ def persist_navigation() -> None:
 
 with st.sidebar:
     page = st.radio(
-        "Section", pages, index=pages.index(initial_page), key="page_selector", on_change=persist_navigation
+        "Section", pages, index=pages.index(initial_page), key="page_selector", on_change=persist_page
     )
     selected_repos = st.multiselect(
         "Repositories",
@@ -1374,7 +1378,7 @@ elif page == "Export Reports":
         pd.DataFrame({"path": [str(p.relative_to(ROOT)) for p in sorted(report_paths)]}),
         hide_index=True,
     )
-else:
+elif page == "Configuration / Data Sources":
     st.title("Configuration / data sources")
     if CONFIG["performance_history_enabled"]:
         st.subheader("Local performance history")
@@ -1404,6 +1408,11 @@ else:
     )
 
 
+elif page in DASHBOARDS:
+    st.title(page)
+    st.caption(DASHBOARDS[page].description)
+
+
 @st.cache_data(max_entries=96, show_spinner=False)
 def cached_research(key: str, scope: tuple, _ctx: MetricContext):
     """Cache one research table under its immutable dataset, settings and exact filter scope."""
@@ -1427,8 +1436,6 @@ def render_research_metrics() -> None:
     )
     dashboard = DASHBOARDS.get(page)
     if dashboard:
-        st.title(page)
-        st.caption(dashboard.description)
         specs = {spec.key: spec for spec in SPECS}
         selected_specs = [specs[key] for key in dashboard.metrics]
     else:
