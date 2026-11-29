@@ -230,3 +230,20 @@ def test_parallel_tab_paths_are_isolated(tmp_path):
 
     config = {"tabs": {"a/b": {}, "a-b": {}}}
     assert tab_export_dir(tmp_path, config, "a/b") != tab_export_dir(tmp_path, config, "a-b")
+
+
+def test_compact_snapshot_round_trip(tmp_path):
+    """Compact metadata and parallel CSV writes preserve the legacy readable schema."""
+    import pandas as pd
+
+    from contribution_analytics.git import load_data, save_data
+    from contribution_analytics.snapshots import snapshot_path
+
+    frame = pd.DataFrame({"repo": ["r"], "count": [1]})
+    metadata = [{"name": "r", "records": [{"value": 1}]}]
+    save_data(tmp_path, frame, frame, frame, metadata)
+    result = load_data(tmp_path)
+    for actual in result[:3]:
+        pd.testing.assert_frame_equal(frame, actual)
+    assert result[3] == metadata
+    assert "\n" not in (snapshot_path(tmp_path) / "metadata.json").read_text()

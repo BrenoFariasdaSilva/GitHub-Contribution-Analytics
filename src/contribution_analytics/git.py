@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -260,15 +261,19 @@ def save_data(
 ) -> None:
     """Persist local analysis cache files, including private local metadata."""
     with new_snapshot(output) as folder:
-        for label, frame in {"commits": commits, "files": files, "loc": loc}.items():
-            frame.to_csv(folder / f"{label}.csv", index=False)
-        (folder / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(frame.to_csv, folder / f"{label}.csv", index=False)
+                    for label, frame in {"commits": commits, "files": files, "loc": loc}.items()]
+            (folder / "metadata.json").write_text(json.dumps(metadata, separators=(",", ":")), encoding="utf-8")
+            for job in jobs:
+                job.result()  # Publish the generation only after every writer succeeds.
 
 
 def load_data(output: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, Any]]]:
     """Load locally cached analysis data and normalize commit timestamps."""
     output = snapshot_path(output)
-    frames = [pd.read_csv(output / f"{label}.csv", dtype={"repo": str}) for label in ("commits", "files", "loc")]
+    frames = [pd.read_csv(output / f"{label}.csv", dtype={"repo": str}, memory_map=True)
+              for label in ("commits", "files", "loc")]
     commits = frames[0]
     for column in ("author_date", "committer_date"):
         if column in commits:

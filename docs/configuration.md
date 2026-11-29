@@ -48,3 +48,9 @@ also display the required settings when their optional metrics are disabled.
 `make refresh-fast` bypasses persisted observations and rebuilds reports while allowing GraphQL
 PR enrichment. `make analyze-fresh-fast` performs only collection. `make refresh` retains the
 REST reference path. All modes populate enabled caches; no metric or history scope is reduced.
+
+Optimized collection schedules previously expensive repositories first (timing hints only), overlaps
+independent local and network stages, and keeps the configured global API ceiling. A throttle reduces
+active concurrency until successful requests permit recovery. GraphQL population collection in the
+optimized fresh mode falls back to REST on incomplete identities, labels, or pages. The standard
+processed CSV/JSON formats and atomic snapshot publication remain unchanged.
