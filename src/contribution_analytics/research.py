@@ -12,6 +12,7 @@ from contribution_analytics.anomalies import churn_anomalies
 from contribution_analytics.backlog_forecast import backlog_forecast
 from contribution_analytics.bus_factor import bus_factor
 from contribution_analytics.change_size import change_sizes
+from contribution_analytics.code_age_distribution import code_age_distribution
 from contribution_analytics.code_quality import quality_functions, quality_summary
 from contribution_analytics.collaboration import review_network, shared_files
 from contribution_analytics.contributor_lifecycle import contributor_lifecycle
@@ -66,6 +67,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('code_age_distribution', 'Code age distribution', 'Code Evolution',
+               'Surviving first-parent introduced lines grouped by age at selected end or observation cutoff.',
+               'All introduction cohorts before cutoff; ignores selected start, contributor and bot filters.',
+               code_age_distribution,
+               requires=('rework_enabled',), source='Git',
+               coverage_key='rework', chart=('age_bucket', 'surviving_lines')),
     MetricSpec('pr_size_review_latency', 'PR size versus review latency', 'Pull Requests',
                'Per-PR churn and hours from creation to first submitted review; repository Spearman rank association.',
                'Merged PRs in selected dates; only measured sizes and reviews; unreviewed PRs excluded.',
