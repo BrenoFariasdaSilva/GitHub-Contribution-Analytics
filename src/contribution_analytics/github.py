@@ -197,6 +197,8 @@ def api_object(endpoint: str) -> dict:
 def api_pages(endpoint: str, *, jq: str | None = None) -> list[dict[str, Any]]:
     """Fetch every REST page; reject errors and malformed or truncated responses in full."""
     if HTTP is not None:
+        if jq == ".workflow_runs":
+            return HTTP.workflow_pages(endpoint)
         return HTTP.pages(endpoint, jq)
     options = ["--jq", jq] if jq else []
     result = gh_run("api", "--hostname", "github.com", "--method", "GET", "--paginate", *options, endpoint)

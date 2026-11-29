@@ -48,3 +48,12 @@ def test_conditional_pages_and_private_projection(tmp_path, monkeypatch):
     assert calls[1][1]["headers"] == {"If-None-Match": '"abc"'}
     assert not calls[2][1]
     assert b"private body" not in client.database.read_bytes()
+
+
+def test_parallel_workflow_duplicate_falls_back(monkeypatch):
+    """Changed populations cannot be published as successful parallel pagination."""
+    client = GitHubHTTP("fixture")
+    monkeypatch.setattr(client, "rest", lambda _: ({"total_count": 2, "workflow_runs": [{"id": 1}]}, "next"))
+    expected = [{"id": 1}, {"id": 2}]
+    monkeypatch.setattr(client, "pages", lambda *a: expected)
+    assert client.workflow_pages("repos/o/r/actions/runs?per_page=1") == expected

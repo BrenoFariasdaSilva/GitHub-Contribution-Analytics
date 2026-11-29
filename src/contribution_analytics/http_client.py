@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from threading import Lock, local
 from time import sleep
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import requests
 
@@ -21,6 +22,10 @@ def safe_url(endpoint: str) -> str:
     if parsed.scheme != "https" or parsed.netloc != "api.github.com" or parsed.fragment:
         raise ValueError("Invalid GitHub API destination")
     return url
+
+
+class WorkflowWindowSaturated(ValueError):
+    """A filtered workflow range must be split before complete pagination."""
 
 
 class GitHubHTTP:
@@ -152,6 +157,51 @@ class GitHubHTTP:
                 break
             url = next_link
         return rows
+
+    def workflow_pages(self, endpoint: str) -> list[dict]:
+        """Fetch independent numbered workflow pages; retry sequentially on inconsistent coverage."""
+        url = safe_url(endpoint)
+        first, following = self.rest(url)
+        if not isinstance(first, dict) or not isinstance(first.get("workflow_runs"), list):
+            raise ValueError("Invalid workflow page")
+        rows = list(first["workflow_runs"])
+        total = first.get("total_count")
+        if total is None and not following:
+            return rows  # The ordinary pagination contract already establishes a terminal page.
+        parsed = urlsplit(url)
+        query = parse_qs(parsed.query)
+        size = int(query.get("per_page", ["100"])[0])
+        if type(total) is not int or total < len(rows) or size <= 0:
+            return self.pages(endpoint, ".workflow_runs")
+        pages = (total + size - 1) // size
+        if "created" in query and total >= 1000:
+            raise WorkflowWindowSaturated("Filtered workflow window exceeds the API result cap")
+        if not following and total == len(rows):
+            return rows
+        if not following or len(rows) != size or pages > 10000:
+            return self.pages(endpoint, ".workflow_runs")
+
+        def fetch(number):
+            """Read one page without changing shared query parameters."""
+            params = {**query, "page": [str(number)]}
+            target = urlunsplit(parsed._replace(query=urlencode(params, doseq=True)))
+            payload, next_link = self.rest(target)
+            if payload.get("total_count") != total or not isinstance(payload.get("workflow_runs"), list):
+                raise ValueError("Workflow population changed during pagination")
+            expected = min(size, total - (number - 1) * size)
+            if len(payload["workflow_runs"]) != expected or bool(next_link) != (number < pages):
+                raise ValueError("Incomplete numbered workflow page")
+            return payload["workflow_runs"]
+
+        try:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for page in pool.map(fetch, range(2, pages + 1)):
+                    rows.extend(page)
+            if len(rows) != total or len({row["id"] for row in rows}) != total:
+                raise ValueError("Incomplete workflow pagination")
+            return rows
+        except (ValueError, RuntimeError, KeyError, TypeError, AttributeError, OSError):
+            return self.pages(endpoint, ".workflow_runs")
 
     def close(self) -> None:
         """Close all worker sessions after collection completes."""

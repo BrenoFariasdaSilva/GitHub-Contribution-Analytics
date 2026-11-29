@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -9,6 +10,7 @@ from urllib.parse import urlencode
 import pandas as pd
 
 from contribution_analytics.github import api_object, api_pages, timestamp
+from contribution_analytics.http_client import WorkflowWindowSaturated
 from contribution_analytics.synchronization import SyncCache
 
 
@@ -24,19 +26,28 @@ def normalize_run(run: dict) -> dict:
             "started_at": timestamp(run.get("run_started_at")), "updated_at": timestamp(run.get("updated_at"))}
 
 
-def action_window(identity: str, start: datetime, end: datetime) -> list[dict]:
+def action_window(identity: str, start: datetime, end: datetime, *, parallel: bool = True) -> list[dict]:
     """Split saturated creation-time windows; fail closed when the one-second cap is reached."""
     start, end = start.replace(microsecond=0), end.replace(microsecond=0)
     bounds = f"{start.isoformat()}..{end.isoformat()}"
     query = urlencode({"per_page": 100, "created": bounds})
-    rows = api_pages(f"repos/{identity}/actions/runs?{query}", jq=".workflow_runs")
-    if len(rows) < 1000:
-        return rows
+    try:
+        rows = api_pages(f"repos/{identity}/actions/runs?{query}", jq=".workflow_runs")
+        if len(rows) < 1000:
+            return rows
+    except WorkflowWindowSaturated:
+        pass  # Split before fetching up to 1000 results that cannot establish completeness.
     seconds = int((end - start).total_seconds())
     if seconds < 2:
         raise ValueError("Saturated workflow creation window")
     mid = start + timedelta(seconds=seconds // 2)
-    return action_window(identity, start, mid) + action_window(identity, mid, end)
+    if parallel:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            left = pool.submit(action_window, identity, start, mid, parallel=False)
+            right = pool.submit(action_window, identity, mid, end, parallel=False)
+            return left.result() + right.result()
+    return (action_window(identity, start, mid, parallel=False)
+            + action_window(identity, mid, end, parallel=False))
 
 
 def incremental_actions(identity: str, previous: dict, now: datetime) -> list[dict]:
@@ -46,12 +57,25 @@ def incremental_actions(identity: str, previous: dict, now: datetime) -> list[di
     lower = min(now - timedelta(days=31), datetime.fromisoformat(previous["last_at"]) - timedelta(hours=1))
     lower = lower.replace(microsecond=0)
     records = {}
+    unfinished = []
     for row in previous["records"]:
         if datetime.fromisoformat(row["created_at"]) >= lower:
             continue
         if row["status"] != "completed":
-            row = normalize_run(api_object(f"repos/{identity}/actions/runs/{row['id']}"))
+            unfinished.append(row["id"])
         records[row["id"]] = row
+
+    def refresh_run(run_id):
+        """Revalidate an older unfinished run and its identity."""
+        row = normalize_run(api_object(f"repos/{identity}/actions/runs/{run_id}"))
+        if row["id"] != run_id:
+            raise ValueError("Unexpected workflow run identity")
+        return row
+
+    if unfinished:
+        with ThreadPoolExecutor(max_workers=min(4, len(unfinished))) as pool:
+            for row in pool.map(refresh_run, unfinished):
+                records[row["id"]] = row
     for run in action_window(identity, lower, now):
         row = normalize_run(run)
         records[row["id"]] = row

@@ -51,3 +51,27 @@ def test_incremental_actions_replaces_recent_and_keeps_old(tmp_path, monkeypatch
     assert {r["id"]: r["attempt"] for r in result["records"]} == {1: 1, 2: 1, 3: 2, 5: 1}
     assert result["records"][1]["status"] == "completed"
     assert len(calls) == 2
+
+
+def test_saturated_window_splits_before_retrieving_all_pages(monkeypatch):
+    """A cap signal partitions the complete window instead of accepting truncated data."""
+    from datetime import datetime, timedelta, timezone
+    from urllib.parse import parse_qs, urlsplit
+
+    from contribution_analytics.http_client import WorkflowWindowSaturated
+
+    now = datetime(2025, 1, 2, tzinfo=timezone.utc)
+    calls = []
+
+    def pages(endpoint, **kwargs):
+        """Return a cap for the original window and complete rows for both halves."""
+        bounds = parse_qs(urlsplit(endpoint).query)["created"][0].split("..")
+        start, end = map(datetime.fromisoformat, bounds)
+        calls.append((start, end))
+        if end - start > timedelta(hours=12):
+            raise WorkflowWindowSaturated("cap")
+        return [{"id": int(start.timestamp())}]
+
+    monkeypatch.setattr(actions, "api_pages", pages)
+    assert len(actions.action_window("org/repo", now - timedelta(days=1), now)) == 2
+    assert len(calls) == 3

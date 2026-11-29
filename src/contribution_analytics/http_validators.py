@@ -56,7 +56,10 @@ def projection(url: str, payload):
         return None
     suffix = match[1]
     if suffix == "actions/runs":
-        return {"workflow_runs": [project_row(row, "runs") for row in payload["workflow_runs"]]}
+        result = {"workflow_runs": [project_row(row, "runs") for row in payload["workflow_runs"]]}
+        if type(payload.get("total_count")) is int:
+            result["total_count"] = payload["total_count"]
+        return result
     if suffix.startswith("actions/runs/"):
         return project_row(payload, "runs")
     if suffix.endswith("/reviews"):
