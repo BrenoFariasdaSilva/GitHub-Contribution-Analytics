@@ -155,4 +155,6 @@ def load_config(path: str | Path) -> dict[str, Any]:
         raise ValueError("github_full_reconcile_hours must be an integer from 1 to 720")
     if type(config.setdefault("github_incremental_enabled", False)) is not bool:
         raise ValueError("github_incremental_enabled must be a YAML boolean")
+    if type(config.setdefault("github_conditional_requests", False)) is not bool:
+        raise ValueError("github_conditional_requests must be a YAML boolean")
     return config

@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from threading import Lock, local
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import requests
+
+from contribution_analytics.http_validators import projection, validator_store
 
 HOST = "https://api.github.com/"
 
@@ -28,18 +30,27 @@ class GitHubHTTP:
         self.local = local()
         self.sessions = []
         self.lock = Lock()
+        self.database = None
+        self.auth_scope = None
+        self.fresh = False
 
     def session(self) -> requests.Session:
         """Reuse connections per worker without sharing mutable sessions."""
         if not hasattr(self.local, "session"):
             session = requests.Session()
-            session.headers.update({"Authorization": "Bearer " + self.token,
+            session.auth = self.authenticate
+            session.headers.update({
                                     "Accept": "application/vnd.github+json", "User-Agent": "contribution-analytics",
                                     "X-GitHub-Api-Version": "2022-11-28"})
             self.local.session = session
             with self.lock:
                 self.sessions.append(session)
         return self.local.session
+
+    def authenticate(self, request):
+        """Set the selected gh token explicitly, preventing implicit netrc overrides."""
+        request.headers["Authorization"] = "Bearer " + self.token
+        return request
 
     def request(self, endpoint: str, *, query: str | None = None, headers: dict | None = None):
         """Read REST data or execute a read-only GraphQL query; never follow redirects."""
@@ -56,9 +67,49 @@ class GitHubHTTP:
             raise RuntimeError(f"GitHub API unavailable (HTTP {response.status_code})")
         return response
 
+    def rest(self, endpoint: str):
+        """Validate each REST representation independently; never trust only page one."""
+        url = safe_url(endpoint)
+        store = validator_store(self.database, self.auth_scope, url) if self.database and self.auth_scope else None
+        entry = (store.read() or {}).get("response", {}) if store and not self.fresh else {}
+        headers = {}
+        if isinstance(entry, dict) and "payload" in entry and "next" in entry:
+            if isinstance(entry.get("etag"), str):
+                headers["If-None-Match"] = entry["etag"]
+            elif isinstance(entry.get("modified"), str):
+                headers["If-Modified-Since"] = entry["modified"]
+        response = self.request(url, headers=headers or None)
+        if getattr(response, "status_code", 200) == 304:
+            if not headers:
+                raise ValueError("Unexpected 304 without a compatible response")
+            payload = entry["payload"]
+            next_link = response.links.get("next", {}).get("url") or entry["next"]
+            # A formerly terminal full page can acquire another page without changing its body.
+            # Re-fetch it unconditionally when the server has not supplied a new next link.
+            items = payload.get("workflow_runs") if isinstance(payload, dict) else payload
+            page_size = int(parse_qs(urlsplit(url).query).get("per_page", ["30"])[0])
+            if next_link or not isinstance(items, list) or len(items) < page_size:
+                return payload, safe_url(next_link) if next_link else None
+            response = self.request(url)
+            if response.status_code != 200:
+                raise ValueError("Could not revalidate terminal full page")
+        payload = response.json()
+        link = response.links.get("next", {}).get("url")
+        next_link = safe_url(link) if link else None
+        if store:
+            try:
+                sanitized = projection(url, payload)
+                if sanitized is not None:
+                    store.replace({"response": {"payload": sanitized, "next": next_link,
+                                   "etag": response.headers.get("ETag"),
+                                   "modified": response.headers.get("Last-Modified")}})
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass  # The collector still validates the original uncached response.
+        return payload, next_link
+
     def object(self, endpoint: str) -> dict:
         """Read and validate one REST object."""
-        obj = self.request(endpoint).json()
+        obj, _ = self.rest(endpoint)
         if not isinstance(obj, dict):
             raise ValueError("Expected GitHub API object")
         return obj
@@ -72,8 +123,7 @@ class GitHubHTTP:
             if url in visited:
                 raise ValueError("GitHub pagination cycle")
             visited.add(url)
-            response = self.request(url)
-            page = response.json()
+            page, next_link = self.rest(url)
             if jq == ".workflow_runs" and isinstance(page, dict):
                 page = page.get("workflow_runs")
             elif jq is not None:
@@ -83,8 +133,7 @@ class GitHubHTTP:
             rows.extend(page)
             if stop is not None and stop(page):
                 break
-            link = response.links.get("next", {}).get("url")
-            url = safe_url(link) if link else None
+            url = next_link
         return rows
 
     def close(self) -> None:

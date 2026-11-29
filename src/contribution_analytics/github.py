@@ -97,13 +97,18 @@ def github_status(enabled: bool = True) -> dict[str, str]:
 def github_cache_scope() -> str | None:
     """Bind optional PR cache reuse to the active authenticated token without storing it."""
     try:
+        if HTTP is not None:
+            account_id = HTTP.object("user").get("id")
+            if type(account_id) is not int:
+                return None
+            return hashlib.sha256((str(account_id) + "\0" + HTTP.token).encode()).hexdigest()
         account = gh_run("api", "--hostname", "github.com", "--method", "GET", "user", "--jq", ".id")
         token = gh_run("auth", "token", "--hostname", "github.com")
         if account.returncode or token.returncode or not account.stdout.strip().isdigit() or not token.stdout.strip():
             return None
         # Only a one-way digest is used as cache namespace; never persist or print the token.
         return hashlib.sha256((account.stdout.strip() + "\0" + token.stdout.strip()).encode()).hexdigest()
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, RuntimeError, ValueError):
         return None
 
 
@@ -121,6 +126,14 @@ def open_http(transport: str) -> None:
         pass
     if HTTP is None:
         print("Persistent GitHub HTTP unavailable; using GitHub CLI.", flush=True)
+
+
+def configure_http_cache(database: Path, auth_scope: str | None, enabled: bool, fresh: bool) -> None:
+    """Enable conditional requests only with a verified authenticated scope."""
+    if HTTP is not None and enabled and auth_scope:
+        HTTP.database = database
+        HTTP.auth_scope = auth_scope
+        HTTP.fresh = fresh
 
 
 def close_http() -> None:

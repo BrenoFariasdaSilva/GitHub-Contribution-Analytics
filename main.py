@@ -24,7 +24,14 @@ from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import enrich_github
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
-from contribution_analytics.github import close_http, collect_github, github_cache_scope, github_status, open_http
+from contribution_analytics.github import (
+    close_http,
+    collect_github,
+    configure_http_cache,
+    github_cache_scope,
+    github_status,
+    open_http,
+)
 from contribution_analytics.metrics import export_all
 from contribution_analytics.ownership import collect_ownership
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
@@ -82,11 +89,13 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     auth_scope = None
     if ((config["github_deep_enabled"] and config["github_pr_cache_hours"])
             or config["github_actions_incremental_enabled"] or config["github_incremental_enabled"]
-            ) and status["state"] == "available":
+            or config["github_conditional_requests"]) and status["state"] == "available":
         with timed_stage(partial(print, flush=True), "GitHub cache authentication scope"):
             auth_scope = github_cache_scope()
         if not auth_scope:
             print("GitHub reusable caches disabled for this run: could not verify authenticated identity.", flush=True)
+    configure_http_cache(ROOT / "data" / "cache" / "analytics.sqlite3", auth_scope,
+                         config["github_conditional_requests"], getattr(args, "fresh", False))
     for index, name in enumerate(selected, 1):
         progress = partial(print, f"[{index}/{len(selected)}] {name}:", flush=True)
         started = perf_counter()

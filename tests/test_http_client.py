@@ -18,3 +18,33 @@ def test_pagination_and_session_reuse(monkeypatch):
     client.close()
     with pytest.raises(ValueError):
         safe_url("https://example.com/a")
+
+
+def test_conditional_pages_and_private_projection(tmp_path, monkeypatch):
+    """A 304 reuses only sanitized fields, and a full terminal page is rechecked."""
+    client = GitHubHTTP("fixture")
+    client.database = tmp_path / "cache.sqlite3"
+    client.auth_scope = "scope"
+    endpoint = "repos/org/repo/issues?per_page=1"
+    item = {"id": 1, "number": 1, "body": "private body", "title": "private title"}
+    responses = iter([
+        SimpleNamespace(status_code=200, json=lambda: [item], links={}, headers={"ETag": '"abc"'}),
+        SimpleNamespace(status_code=304, links={}, headers={}),
+        SimpleNamespace(status_code=200, json=lambda: [item],
+                        links={"next": {"url": "https://api.github.com/repos/org/repo/issues?per_page=1&page=2"}},
+                        headers={"ETag": '"abc"'}),
+        SimpleNamespace(status_code=200, json=lambda: [{"id": 2, "number": 2}], links={}, headers={}),
+    ])
+    calls = []
+
+    def request(url, **kwargs):
+        """Record conditional headers before yielding the fixture response."""
+        calls.append((url, kwargs))
+        return next(responses)
+
+    monkeypatch.setattr(client, "request", request)
+    assert len(client.pages(endpoint)) == 1
+    assert len(client.pages(endpoint)) == 2
+    assert calls[1][1]["headers"] == {"If-None-Match": '"abc"'}
+    assert not calls[2][1]
+    assert b"private body" not in client.database.read_bytes()

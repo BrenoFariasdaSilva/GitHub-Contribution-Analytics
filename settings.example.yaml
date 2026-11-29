@@ -66,3 +66,5 @@ github_actions_incremental_enabled: false
 github_full_reconcile_hours: 168
 # Incremental issue/PR synchronization; full reconciliation bounds stale deletions.
 github_incremental_enabled: false
+# Revalidate compatible REST pages using ETag/Last-Modified.
+github_conditional_requests: false
