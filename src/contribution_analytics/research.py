@@ -22,6 +22,7 @@ from contribution_analytics.kaplan_meier import kaplan_meier
 from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
 from contribution_analytics.ownership import ownership_files, ownership_rows
 from contribution_analytics.ownership_fragmentation import ownership_fragmentation
+from contribution_analytics.process_control import process_control
 from contribution_analytics.reviewer_concentration import reviewer_concentration
 
 
@@ -63,6 +64,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('process_control', 'Statistical process control', 'Churn & Rework',
+               'Weekly ordinary churn versus trailing eight complete weeks mean plus/minus three sample SD.',
+               'Monday–Sunday full weeks, including zero weeks; descriptive signal, not calibrated control '
+               'limits.', process_control,
+               requires=(), source='Git',
+               coverage_key=None, chart=('week', 'churn')),
     MetricSpec('backlog_forecast', 'Issue backlog forecasting', 'Issues',
                'Four-week nonnegative projection from average net issue openings over eight complete weeks.',
                'Latest closure snapshot reconstruction, not a reopen timeline; bot filter on issue authors; no '
