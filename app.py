@@ -31,8 +31,10 @@ from contribution_analytics.analytics import (
 from contribution_analytics.branding import resolve_branding
 from contribution_analytics.calendar_charts import commit_timing_figure, contribution_calendar
 from contribution_analytics.charts import (
+    chart_identity,
     configure_chart_colors,
     contributor_rank_bar,
+    figure_bundle_signature,
     figures_zip,
     png_bytes,
     style_chart,
@@ -382,6 +384,10 @@ filtered, filtered_files, filtered_loc = filtered_data(*filter_scope, (commits, 
 color = repository_colors(available_repos)
 
 
+section_figures: list[tuple[str, object]] = []
+section_figure_digests: list[tuple[str, str]] = []
+
+
 @st.cache_data(max_entries=64, show_spinner=False)
 def cached_png(figure_json: str) -> bytes:
     """Cache the exact styled figure's PNG bytes in bounded server memory."""
@@ -391,13 +397,16 @@ def cached_png(figure_json: str) -> bytes:
 def chart(fig, title: str) -> None:
     """Render a chart and offer PNG generation without blocking every dashboard rerun."""
     style_chart(fig, title, plotly_theme())
-    st.plotly_chart(fig, width="stretch", theme=None)
+    identity = chart_identity(active_tab, page, title)
+    st.plotly_chart(fig, width="stretch", theme=None, key=f"chart-{identity}")
     filename = f"{download_slug}-{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')}.png"
     figure_json = fig.to_json()
+    digest = hashlib.sha256(figure_json.encode()).hexdigest()
+    section_figures.append((title, fig))
+    section_figure_digests.append((title, digest))
     if CONFIG["png_on_demand"]:
-        digest = hashlib.sha256(figure_json.encode()).hexdigest()
-        key = f"prepared-{filename}"
-        if st.button(f"Prepare PNG — {title}", key=f"prepare-{filename}"):
+        key = f"prepared-{identity}"
+        if st.button(f"Prepare PNG — {title}", key=f"prepare-{identity}"):
             st.session_state[key] = digest
         if st.session_state.get(key) != digest:
             return
@@ -406,7 +415,7 @@ def chart(fig, title: str) -> None:
     except (RuntimeError, ValueError) as error:
         st.caption(f"PNG export unavailable: {error}")
     else:
-        st.download_button(f"Download PNG — {title}", image, filename, "image/png", key=f"png-{filename}")
+        st.download_button(f"Download PNG — {title}", image, filename, "image/png", key=f"png-{identity}")
 
 
 def period_strings(values: pd.Series, frequency: str) -> pd.Series:
@@ -631,13 +640,14 @@ asset_scope = (
 )
 with st.sidebar:
     st.divider()
-    if st.button("Prepare all PNG assets (ZIP)", disabled=filtered.empty, width="stretch"):
+    st.caption("Core Git charts across the original local-data sections.")
+    if st.button("Prepare core Git PNG assets (ZIP)", disabled=filtered.empty, width="stretch"):
         with st.spinner("Rendering high-resolution PNG assets…"):
             st.session_state["assets_zip"] = build_assets_zip(filtered, filtered_files, filtered_loc)
             st.session_state["assets_scope"] = asset_scope
     if st.session_state.get("assets_scope") == asset_scope and "assets_zip" in st.session_state:
         st.download_button(
-            "Download all PNG assets (ZIP)",
+            "Download core Git PNG assets (ZIP)",
             st.session_state["assets_zip"],
             f"{download_slug}-assets.zip",
             "application/zip",
@@ -1469,6 +1479,30 @@ def render_research_metrics() -> None:
 
 
 render_research_metrics()
+
+
+with st.sidebar:
+    if section_figures:
+        # Include the active page and exact styled figure content (including page-specific controls).
+        section_signature = (active_tab, page, figure_bundle_signature(section_figure_digests))
+        if st.button("Prepare current section PNG assets (ZIP)", key="prepare-section-assets"):
+            with st.spinner("Rendering current section PNG assets…"):
+                try:
+                    section_zip = figures_zip(section_figures, download_slug)
+                except (RuntimeError, ValueError) as error:
+                    st.error(f"Section PNG export unavailable: {error}")
+                else:
+                    st.session_state["section_assets"] = (section_signature, section_zip)
+        previous_section_assets = st.session_state.get("section_assets")
+        if previous_section_assets and previous_section_assets[0] == section_signature:
+            section_slug = re.sub(r"[^a-z0-9]+", "-", page.lower()).strip("-")
+            st.download_button(
+                "Download current section PNG assets (ZIP)",
+                previous_section_assets[1],
+                f"{download_slug}-{section_slug}-assets.zip",
+                "application/zip",
+                key="download-section-assets",
+            )
 
 
 # Log the first successful Streamlit script completion separately from HTTP server readiness.

@@ -1,0 +1,45 @@
+"""Verify scoped chart identities and image export dimensions without a browser."""
+
+import plotly.graph_objects as go
+
+from contribution_analytics.charts import chart_identity, figure_bundle_signature, png_bytes
+
+
+def test_chart_identity_separates_sections_tabs_and_punctuation():
+    """Similar chart titles or tab names must not share prepared-download state."""
+    keys = {
+        chart_identity("A", "Overview", "A/B"),
+        chart_identity("A", "Overview", "A-B"),
+        chart_identity("B", "Overview", "A/B"),
+        chart_identity("A", "Contributors", "A/B"),
+    }
+    assert len(keys) == 4
+    assert chart_identity("A", "Overview", "A/B") == chart_identity("A", "Overview", "A/B")
+
+
+def test_section_bundle_signature_depends_on_title_content_and_order():
+    """An old ZIP cannot be downloaded after the displayed charts change."""
+    original = [("A", "digest-1"), ("B", "digest-2")]
+    signature = figure_bundle_signature(original)
+    assert signature == figure_bundle_signature(list(original))
+    assert signature != figure_bundle_signature(original[::-1])
+    assert signature != figure_bundle_signature([("A", "digest-3"), original[1]])
+    assert signature != figure_bundle_signature([("C", "digest-1"), original[1]])
+
+
+def test_png_export_preserves_tall_figure_layout_with_resource_bound(monkeypatch):
+    """Tall contributor charts retain their configured height up to the renderer limit."""
+    calls = []
+
+    def capture(_figure, **kwargs):
+        """Record the renderer dimensions without needing a Chrome process."""
+        calls.append(kwargs)
+        return b"png"
+
+    monkeypatch.setattr(go.Figure, "to_image", capture)
+    for height in (None, 2200, 5000):
+        figure = go.Figure(go.Bar(x=[1], y=[2]))
+        figure.update_layout(height=height)
+        assert png_bytes(figure) == b"png"
+    assert [call["height"] for call in calls] == [1200, 2200, 3200]
+    assert all(call["width"] == 2400 and call["scale"] == 2 for call in calls)

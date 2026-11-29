@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -30,8 +32,18 @@ def style_chart(figure: go.Figure, title: str, theme: str) -> go.Figure:
 
 def png_bytes(figure: go.Figure) -> bytes:
     """Render a high-resolution PNG with a bounded height."""
-    height = max(1200, min(3200, 80 * len(figure.data) + 1000))
+    height = max(1200, min(3200, max(80 * len(figure.data) + 1000, figure.layout.height or 0)))
     return figure.to_image(format="png", width=2400, height=height, scale=2)
+
+
+def chart_identity(tab: str, section: str, title: str) -> str:
+    """Identify a chart by its full scope, without collisions from filename normalization."""
+    return hashlib.sha256(json.dumps([tab, section, title], ensure_ascii=False).encode()).hexdigest()
+
+
+def figure_bundle_signature(figures: list[tuple[str, str]]) -> str:
+    """Fingerprint the exact ordered titles and serialized chart contents in a bundle."""
+    return hashlib.sha256(json.dumps(figures, ensure_ascii=False).encode()).hexdigest()
 
 
 def figures_zip(figures: list[tuple[str, go.Figure]], slug: str) -> bytes:
