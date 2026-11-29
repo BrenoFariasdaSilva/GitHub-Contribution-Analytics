@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +46,8 @@ def write_json(path: Path, payload: dict) -> bool:
         return False
     finally:
         if temp is not None:
-            try:
+            with suppress(OSError):
                 temp.unlink(missing_ok=True)
-            except OSError:
-                pass
 
 
 def write_cache(path: Path | None, signature: str, records: dict) -> bool:

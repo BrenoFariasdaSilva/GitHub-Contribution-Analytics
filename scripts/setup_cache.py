@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+from contextlib import suppress
 from importlib.metadata import PackageNotFoundError, distributions, version
 from pathlib import Path
 from time import time
@@ -46,10 +47,8 @@ def mark(path: Path, signature: str | None) -> None:
         pass
     finally:
         if temporary is not None:
-            try:
+            with suppress(OSError):
                 temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
 
 
 def environment_signature(requirements: Path) -> str | None:

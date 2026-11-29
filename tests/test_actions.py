@@ -40,7 +40,7 @@ def test_actions_collection(monkeypatch):
 
 def test_incremental_actions_replaces_recent_and_keeps_old(tmp_path, monkeypatch):
     """Incremental runs detect recent changes and deletions; old active runs are revalidated."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     now = datetime.now(UTC)
 
@@ -80,7 +80,7 @@ def test_incremental_actions_replaces_recent_and_keeps_old(tmp_path, monkeypatch
 
 def test_saturated_window_splits_before_retrieving_all_pages(monkeypatch):
     """A cap signal partitions the complete window instead of accepting truncated data."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
     from urllib.parse import parse_qs, urlsplit
 
     from contribution_analytics.http_client import WorkflowWindowSaturated

@@ -6,6 +6,7 @@ import json
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -93,14 +94,10 @@ def collect_pr(identity: str, pr: dict, request_pool=None) -> dict:
     review_url = f"repos/{identity}/pulls/{number}/reviews?per_page=100"
     detail_job = request_pool.submit(api_object, detail_url) if request_pool else None
     review_job = request_pool.submit(api_pages, review_url) if request_pool else None
-    try:
+    with suppress(API_ERRORS):
         apply_detail(row, detail_job.result() if detail_job else api_object(detail_url))
-    except API_ERRORS:
-        pass
-    try:
+    with suppress(API_ERRORS):
         apply_reviews(row, review_job.result() if review_job else api_pages(review_url))
-    except API_ERRORS:
-        pass
     row["detail_collected_at"] = datetime.now(UTC).isoformat()
     return row
 

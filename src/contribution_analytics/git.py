@@ -339,15 +339,14 @@ def save_data(
     output: Path, commits: pd.DataFrame, files: pd.DataFrame, loc: pd.DataFrame, metadata: list[dict[str, Any]]
 ) -> None:
     """Persist local analysis cache files, including private local metadata."""
-    with new_snapshot(output) as folder:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            jobs = [
-                pool.submit(frame.to_csv, folder / f"{label}.csv", index=False)
-                for label, frame in {"commits": commits, "files": files, "loc": loc}.items()
-            ]
-            (folder / "metadata.json").write_text(json.dumps(metadata, separators=(",", ":")), encoding="utf-8")
-            for job in jobs:
-                job.result()  # Publish the generation only after every writer succeeds.
+    with new_snapshot(output) as folder, ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [
+            pool.submit(frame.to_csv, folder / f"{label}.csv", index=False)
+            for label, frame in {"commits": commits, "files": files, "loc": loc}.items()
+        ]
+        (folder / "metadata.json").write_text(json.dumps(metadata, separators=(",", ":")), encoding="utf-8")
+        for job in jobs:
+            job.result()  # Publish the generation only after every writer succeeds.
 
 
 def load_data(output: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, Any]]]:

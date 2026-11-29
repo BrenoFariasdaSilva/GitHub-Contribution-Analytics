@@ -72,11 +72,11 @@ def installation_command(system: str | None = None) -> list[str]:
 def refresh_windows_path() -> None:
     """Discover common Git and GitHub CLI install locations after Windows installers update PATH externally."""
     candidates = [
-        Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git" / "cmd",
+        Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "Git" / "cmd",
         Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "Git" / "cmd",
-        Path(os.environ.get("ChocolateyInstall", "C:/ProgramData/chocolatey")) / "bin",
+        Path(os.environ.get("CHOCOLATEYINSTALL", "C:/ProgramData/chocolatey")) / "bin",
         Path.home() / "scoop" / "shims",
-        Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "GitHub CLI",
+        Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "GitHub CLI",
         Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Microsoft" / "WinGet" / "Links",
         Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "GitHub CLI",
     ]
