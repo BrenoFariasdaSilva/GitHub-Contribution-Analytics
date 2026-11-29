@@ -12,6 +12,8 @@ GitHub Contribution Analytics is a local-first Streamlit dashboard for exploring
 
 Explore repository activity, contributor patterns, code churn and survival, file coupling, code ownership, pull requests, issues, GitHub Actions and Python code quality. Organize repositories into project tabs, compare their evolution and export the results as CSV, JSON, HTML, PNG or ZIP files.
 
+[Dashboard Gallery](dashboards.md) — browse authentic screenshots of every dashboard section, captured from the running application.
+
 ---
 
 </div>
