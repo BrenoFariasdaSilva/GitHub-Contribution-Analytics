@@ -21,6 +21,7 @@ from contribution_analytics.kaplan_meier import kaplan_meier
 from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
 from contribution_analytics.ownership import ownership_files, ownership_rows
 from contribution_analytics.ownership_fragmentation import ownership_fragmentation
+from contribution_analytics.reviewer_concentration import reviewer_concentration
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('reviewer_concentration', 'Reviewer workload concentration', 'Collaboration',
+               'HHI and per-reviewer share of distinct reviewer/merged-PR pairs; excludes self-review.',
+               'Merged PRs in period; bot filter applies to PR authors; Git contributor selection ignored.',
+               reviewer_concentration,
+               requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
+               coverage_key='github_deep.review_identity', chart=('reviewer', 'share_pct')),
     MetricSpec('ownership_fragmentation', 'Code ownership fragmentation', 'Code Ownership',
                'Line-weighted mean file diversity (1 minus HHI), and fraction of files with multiple owners.',
                'Current default-ref attributed lines; ignores date, contributor and bot filters.',
