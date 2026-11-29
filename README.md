@@ -37,6 +37,10 @@ Explore repository activity, contributor patterns, code churn and survival, file
 ![Language](https://img.shields.io/badge/Language-Python-3776AB)
 ![UI](https://img.shields.io/badge/UI-Streamlit-ff4b4b)
 ![Analysis](https://img.shields.io/badge/Analysis-Git%20History-30363d)
+[![Tests and quality checks](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
+[![Combined coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fcoverage.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
+[![Statement coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fstatements.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
+[![Branch coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fbranches.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
 ![Repobeats Statistics](https://repobeats.axiom.co/api/embed/1baf2fdc789267d25b7a24b9755164ef7dc772e4.svg)
 
 </div>
@@ -88,6 +92,8 @@ The setup pipeline creates `.venv` and installs the packages in [requirements.tx
 | `requests` | `>=2.27,<3` | Persistent authenticated GitHub HTTP sessions |
 | pytest | `>=8.0,<9` | Automated tests |
 | ruff | `>=0.8,<1` | Linting and formatting |
+| coverage | `>=7.13,<8` | Statement and branch coverage |
+| numpy | `>=1.26,<2.5` | pandas 2.x timedelta compatibility |
 
 [pyproject.toml](pyproject.toml) declares the Python version and `setuptools>=68` for package builds. Transitive dependencies are installed by pip.
 
@@ -627,14 +633,24 @@ See [architecture](docs/architecture.md), [configuration](docs/configuration.md)
 Run the checks after installing dependencies:
 
 ```bash
-.venv/bin/python -m pytest -q
-.venv/bin/python -m ruff check .
+.venv/bin/python -W error -m compileall -q -f src tests scripts main.py app.py
+.venv/bin/python -m pytest -q -ra -W error --strict-config --strict-markers
+.venv/bin/python -m ruff check --extend-select W,N,UP,B,C4,SIM,D --config 'lint.pydocstyle.convention = "pep257"' .
 .venv/bin/python -m ruff format --check .
+.venv/bin/python -m ruff check --select S src scripts main.py app.py
+.venv/bin/python -m coverage run -m pytest -q -ra -W error --strict-config --strict-markers
+.venv/bin/python -m coverage report -m
+.venv/bin/python -m coverage json
+.venv/bin/python -m coverage html
 ```
 
 On Windows, use `.venv\Scripts\python.exe`. The tests also enforce docstrings for every function in `app.py`, `main.py`, `src/` and `tests/`.
 
-The GitHub Actions validation workflow runs on pushes and pull requests with Python 3.12 across Ubuntu, macOS and Windows. It installs dependencies, verifies PNG rendering, runs Ruff and executes pytest, including Streamlit integration tests. Check the [Actions page](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions) for actual run results.
+The GitHub Actions validation workflow runs on pushes and pull requests with Python 3.12 across Ubuntu, macOS and Windows. It installs dependencies, verifies PNG rendering, runs Ruff and executes pytest, including Streamlit integration tests. The Linux job measures package statement and branch coverage, enforces the initial combined 85% floor, and uploads JSON, XML and HTML reports. The coverage badges use actual totals from the latest successful push to `main` and are published to the dedicated `coverage-badges` branch using the workflow's built-in token. They initially show unavailable until the first successful publication. The branch contains only generated badge data; no external coverage account or secret is needed. Repository rules must permit the workflow to write that branch. Pull requests cannot publish badges. The badge reflects the last successful publication, not a failing or in-progress run.
+
+Security lint reviews the trusted local Git, GitHub CLI, and interpreter subprocess boundaries explicitly. Targeted `noqa` comments document these shell-free invocations; they do not suppress the security rules globally or establish that arbitrary local tools or repositories are trusted.
+
+Check the [Actions page](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions) for actual run results.
 
 ## Contributing
 
