@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ from contribution_analytics.snapshots import exclusive_lock  # noqa: E402
 def status(stage: str) -> None:
     """Write only non-sensitive phase and timestamp information."""
     write_json(
-        ROOT / "data" / "cache" / "refresh-status.json", {"stage": stage, "at": datetime.now(timezone.utc).isoformat()}
+        ROOT / "data" / "cache" / "refresh-status.json", {"stage": stage, "at": datetime.now(UTC).isoformat()}
     )
 
 

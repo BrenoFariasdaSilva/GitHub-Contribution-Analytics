@@ -8,7 +8,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import nullcontext
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -120,7 +120,7 @@ def collect_quality(
             "parsed_files": parsed,
             "failed_files": failed,
             "unsupported_files": unsupported,
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "fetched_at": datetime.now(UTC).isoformat(),
             "reason": f"Python-only: {parsed} parsed, {failed} failed, {unsupported} other files excluded.",
         }
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from contribution_analytics.disk_cache import fingerprint
@@ -30,7 +30,7 @@ class SyncCache:
             SQLiteCache(database, namespace, signature) if enabled and database is not None and auth_scope else None
         )
         self.hours = hours
-        self.now = datetime.now(timezone.utc)
+        self.now = datetime.now(UTC)
         self.saved = self.store.read() if self.store and not fresh else None
 
     def previous(self) -> dict | None:

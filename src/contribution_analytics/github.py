@@ -7,7 +7,7 @@ import json
 import os
 import re
 import subprocess
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -244,7 +244,7 @@ def timestamp(value: Any, *, required: bool = False) -> str | None:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
         raise ValueError("Missing timestamp timezone")
-    return parsed.astimezone(timezone.utc).isoformat()
+    return parsed.astimezone(UTC).isoformat()
 
 
 def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]) -> list[dict[str, Any]]:
@@ -504,7 +504,7 @@ def collect_github(
 ) -> dict[str, Any]:
     """Collect issues and PRs independently, keeping unavailable distinct from empty."""
     identity = resolve_github(item, repository) if status["state"] == "available" else None
-    snapshot: dict[str, Any] = {"repository": identity, "fetched_at": datetime.now(timezone.utc).isoformat()}
+    snapshot: dict[str, Any] = {"repository": identity, "fetched_at": datetime.now(UTC).isoformat()}
     for kind in KINDS:
         if status["state"] != "available":
             snapshot[kind] = {**status, "records": []}

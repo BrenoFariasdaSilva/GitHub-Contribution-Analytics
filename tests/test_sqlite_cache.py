@@ -1,6 +1,6 @@
 """Verify versioned SQLite namespaces and migration of compatible PR records."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from contribution_analytics.pr_cache import PullCache
 from contribution_analytics.sqlite_cache import SQLiteCache
@@ -24,7 +24,7 @@ def test_pr_migration(tmp_path):
     """A legacy successful cache entry is reusable after migration to SQLite."""
     path = tmp_path / "pulls.json"
     db = tmp_path / "cache.sqlite3"
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     pr = {"id": 2, "number": 1, "created_at": "a", "merged_at": "b", "updated_at": "c"}
     row = {
         "additions": 2,

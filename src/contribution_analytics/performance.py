@@ -6,7 +6,7 @@ import os
 import sqlite3
 import uuid
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -60,7 +60,7 @@ class PerformanceRun:
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         self.run_id,
-                        datetime.now(timezone.utc).isoformat(),
+                        datetime.now(UTC).isoformat(),
                         component,
                         scope,
                         stage,

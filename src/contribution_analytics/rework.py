@@ -8,7 +8,7 @@ import subprocess
 from collections import Counter
 from collections.abc import Callable
 from contextlib import nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -204,7 +204,7 @@ def collect_rework(
                 parent = sha
                 state["head"] = sha
                 state["sizes"].append({"sha": sha, "at": stamp, "loc": sum(map(len, state["paths"].values()))})
-        observed = int(datetime.now(timezone.utc).timestamp())
+        observed = int(datetime.now(UTC).timestamp())
         if history and int(history[-1][1]) > observed:
             raise ValueError("Future-dated first-parent history")
         # Keep legacy compatible provenance and avoid rewriting a potentially huge unchanged cache.

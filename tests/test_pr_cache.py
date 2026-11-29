@@ -1,6 +1,6 @@
 """Test bounded-freshness PR reuse without accessing GitHub or credentials."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from contribution_analytics import correlation
 from contribution_analytics.pr_cache import PullCache
@@ -68,7 +68,7 @@ def test_expiry_and_partial_results(tmp_path):
     """A cache entry expires by actual collection time and never stores failed observations."""
     path = tmp_path / "cache.json"
     pr = snapshot()["pulls"]["records"][0]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cache = PullCache(path, "repo/name", "auth", 1)
     row = {
         "additions": 2,
@@ -90,7 +90,7 @@ def test_checkpoint_preserves_unvisited_entries(tmp_path):
     """Interrupted enrichment keeps earlier observations and reports misses."""
     path = tmp_path / "pulls.json"
     first, second = snapshot()["pulls"]["records"]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     row = {
         "additions": 2,
         "deletions": 1,
@@ -120,7 +120,7 @@ def test_sqlite_dirty_checkpoints_and_final_prune(tmp_path):
         "deletions": 1,
         "review_state": "available",
         "reviewer_logins": [],
-        "detail_collected_at": datetime.now(timezone.utc).isoformat(),
+        "detail_collected_at": datetime.now(UTC).isoformat(),
     }
     cache = PullCache(path, "org/repo", "auth", 168, database=database)
     cache.put(first, row)
@@ -128,9 +128,9 @@ def test_sqlite_dirty_checkpoints_and_final_prune(tmp_path):
     cache.put(second, row)
     assert cache.checkpoint()
     reopened = PullCache(path, "org/repo", "auth", 168, database=database)
-    assert reopened.get(first, datetime.now(timezone.utc)) == row
-    assert reopened.get(second, datetime.now(timezone.utc)) == row
+    assert reopened.get(first, datetime.now(UTC)) == row
+    assert reopened.get(second, datetime.now(UTC)) == row
     cache = PullCache(path, "org/repo", "auth", 168, database=database, fresh=True)
     cache.put(second, row)
     assert cache.save()
-    assert PullCache(path, "org/repo", "auth", 168, database=database).get(first, datetime.now(timezone.utc)) is None
+    assert PullCache(path, "org/repo", "auth", 168, database=database).get(first, datetime.now(UTC)) is None

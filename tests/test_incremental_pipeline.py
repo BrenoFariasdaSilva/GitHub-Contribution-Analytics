@@ -2,7 +2,7 @@
 
 import argparse
 import subprocess
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -50,8 +50,8 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
     }
     settings = tmp_path / "settings.yaml"
     settings.write_text(yaml.safe_dump(config))
-    created = (datetime.now(timezone.utc) - timedelta(days=2)).replace(microsecond=0).isoformat()
-    merged = (datetime.now(timezone.utc) - timedelta(days=1)).replace(microsecond=0).isoformat()
+    created = (datetime.now(UTC) - timedelta(days=2)).replace(microsecond=0).isoformat()
+    merged = (datetime.now(UTC) - timedelta(days=1)).replace(microsecond=0).isoformat()
     issue = {
         "id": 1,
         "number": 1,

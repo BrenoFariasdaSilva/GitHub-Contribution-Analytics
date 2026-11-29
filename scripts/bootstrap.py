@@ -262,7 +262,7 @@ def main() -> None:
         args.fresh = True
     if args.fresh and args.action not in {"run", "ensure-chrome"}:
         parser.error("--fresh applies to run or ensure-chrome only")
-    if sys.version_info < (3, 12):
+    if sys.version_info < (3, 12):  # noqa: UP036 - bootstrap also runs on unsupported interpreters.
         raise SystemExit("Python 3.12+ is required. Install it from https://www.python.org/downloads/.")
     if args.action.endswith("chrome"):
         available = chrome(args.action == "ensure-chrome", use_cache=args.action == "ensure-chrome" and not args.fresh)

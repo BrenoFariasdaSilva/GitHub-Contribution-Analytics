@@ -6,7 +6,7 @@ import json
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -101,7 +101,7 @@ def collect_pr(identity: str, pr: dict, request_pool=None) -> dict:
         apply_reviews(row, review_job.result() if review_job else api_pages(review_url))
     except API_ERRORS:
         pass
-    row["detail_collected_at"] = datetime.now(timezone.utc).isoformat()
+    row["detail_collected_at"] = datetime.now(UTC).isoformat()
     return row
 
 
@@ -155,7 +155,7 @@ def collect_batch(identity: str, pending: list[tuple[int, dict]]) -> dict[int, d
                     for review in nodes
                 ],
             )
-            row["detail_collected_at"] = datetime.now(timezone.utc).isoformat()
+            row["detail_collected_at"] = datetime.now(UTC).isoformat()
             results[index] = row
         except API_ERRORS:
             continue
@@ -185,7 +185,7 @@ def enrich_github(
     merged_prs = [pr for pr in snapshot["pulls"]["records"] if pr["state"] == "merged"]
     expected = len(merged_prs)
     pr_cache = PullCache(cache, identity, auth_scope, cache_hours, fresh=fresh, database=database)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     results = {}
     pending = []
     for index, pr in enumerate(merged_prs):
@@ -324,7 +324,7 @@ def enrich_github(
         else ("available" if collected == expected else "partial" if collected else "unavailable"),
         "reason": f"Reviewer identity collected for {collected}/{expected} merged PRs.",
     }
-    data["fetched_at"] = datetime.now(timezone.utc).isoformat()
+    data["fetched_at"] = datetime.now(UTC).isoformat()
     return data
 
 

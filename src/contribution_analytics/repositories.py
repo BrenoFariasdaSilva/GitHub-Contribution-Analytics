@@ -23,7 +23,7 @@ def git_available() -> bool:
 def cache_path(name: str, url: str, root: Path) -> Path:
     """Give each configured source a safe, stable, collision-resistant cache directory."""
     label = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-")[:40] or "repository"
-    digest = hashlib.sha256(f"{name}\0{url}".encode("utf-8")).hexdigest()[:20]
+    digest = hashlib.sha256(f"{name}\0{url}".encode()).hexdigest()[:20]
     return root / f"{label}-{digest}"
 
 

@@ -1,6 +1,6 @@
 """Workflow collection and denominators without network requests."""
 
-from datetime import date
+from datetime import UTC, date
 from types import SimpleNamespace
 
 from contribution_analytics import actions
@@ -42,7 +42,7 @@ def test_incremental_actions_replaces_recent_and_keeps_old(tmp_path, monkeypatch
     """Incremental runs detect recent changes and deletions; old active runs are revalidated."""
     from datetime import datetime, timedelta, timezone
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     def run(run_id, days, status="completed", attempt=1):
         """Construct a retained API run."""
@@ -85,7 +85,7 @@ def test_saturated_window_splits_before_retrieving_all_pages(monkeypatch):
 
     from contribution_analytics.http_client import WorkflowWindowSaturated
 
-    now = datetime(2025, 1, 2, tzinfo=timezone.utc)
+    now = datetime(2025, 1, 2, tzinfo=UTC)
     calls = []
 
     def pages(endpoint, **kwargs):

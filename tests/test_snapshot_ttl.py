@@ -1,6 +1,6 @@
 """Test snapshot ttl behavior."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from contribution_analytics import github
 from contribution_analytics.synchronization import SyncCache
@@ -9,7 +9,7 @@ from contribution_analytics.synchronization import SyncCache
 def test_snapshot_reuse_preserves_original_timestamp_and_fresh_bypasses(tmp_path, monkeypatch):
     """Verify snapshot reuse preserves original timestamp and fresh bypasses."""
     calls = []
-    stamp = datetime.now(timezone.utc).isoformat()
+    stamp = datetime.now(UTC).isoformat()
     row = {
         "number": 1,
         "id": 1,
