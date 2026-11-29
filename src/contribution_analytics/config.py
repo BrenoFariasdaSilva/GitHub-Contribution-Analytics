@@ -148,4 +148,9 @@ def load_config(path: str | Path) -> dict[str, Any]:
     batch = config.setdefault("github_graphql_batch_size", 0)
     if type(batch) is not int or not 0 <= batch <= 25:
         raise ValueError("github_graphql_batch_size must be an integer from 0 to 25")
+    if type(config.setdefault("github_actions_incremental_enabled", False)) is not bool:
+        raise ValueError("github_actions_incremental_enabled must be a YAML boolean")
+    reconcile = config.setdefault("github_full_reconcile_hours", 168)
+    if type(reconcile) is not int or not 1 <= reconcile <= 720:
+        raise ValueError("github_full_reconcile_hours must be an integer from 1 to 720")
     return config

@@ -61,3 +61,6 @@ github_pr_cache_hours: 0
 github_transport: cli
 # 0 disables GraphQL; positive values batch up to 25 merged PRs.
 github_graphql_batch_size: 0
+# Bounded incremental workflow synchronization; periodic full reconciliation.
+github_actions_incremental_enabled: false
+github_full_reconcile_hours: 168

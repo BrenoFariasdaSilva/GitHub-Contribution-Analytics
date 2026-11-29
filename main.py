@@ -80,11 +80,12 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     if status["state"] == "available":
         open_http(config["github_transport"])
     auth_scope = None
-    if config["github_deep_enabled"] and config["github_pr_cache_hours"] and status["state"] == "available":
-        with timed_stage(partial(print, flush=True), "GitHub PR cache authentication scope"):
+    if ((config["github_deep_enabled"] and config["github_pr_cache_hours"])
+            or config["github_actions_incremental_enabled"]) and status["state"] == "available":
+        with timed_stage(partial(print, flush=True), "GitHub cache authentication scope"):
             auth_scope = github_cache_scope()
         if not auth_scope:
-            print("GitHub PR cache disabled for this run: could not verify authenticated identity.", flush=True)
+            print("GitHub reusable caches disabled for this run: could not verify authenticated identity.", flush=True)
     for index, name in enumerate(selected, 1):
         progress = partial(print, f"[{index}/{len(selected)}] {name}:", flush=True)
         started = perf_counter()
@@ -135,7 +136,10 @@ def analyze_repositories(args: argparse.Namespace) -> None:
                                                 fresh=getattr(args, "fresh", False))
         with timed_stage(progress, "GitHub Actions"):
             meta["actions"] = collect_actions(
-                meta["github"], config["github_enabled"] and config["github_actions_enabled"])
+                meta["github"], config["github_enabled"] and config["github_actions_enabled"],
+                database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
+                incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
+                fresh=getattr(args, "fresh", False), progress=progress)
         with timed_stage(progress, "Python static code quality"):
             meta["quality"] = collect_quality(
                 repository, config, progress=progress,

@@ -2,36 +2,101 @@
 from __future__ import annotations
 
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlencode
 
 import pandas as pd
 
-from contribution_analytics.github import api_pages, timestamp
+from contribution_analytics.github import api_object, api_pages, timestamp
+from contribution_analytics.synchronization import SyncCache
 
 
-def collect_actions(snapshot: dict, enabled: bool) -> dict:
-    """Collect retained run metadata via pagination, without logs, secrets or job payloads."""
+def normalize_run(run: dict) -> dict:
+    """Keep the same latest-attempt fields as the full workflow collector."""
+    key = run["id"]
+    attempt = run.get("run_attempt")
+    if type(key) is not int or type(attempt) is not int or attempt < 1:
+        raise ValueError("Invalid workflow run")
+    return {"id": key, "workflow_id": run["workflow_id"], "status": run["status"],
+            "conclusion": run.get("conclusion"), "attempt": attempt,
+            "created_at": timestamp(run["created_at"], required=True),
+            "started_at": timestamp(run.get("run_started_at")), "updated_at": timestamp(run.get("updated_at"))}
+
+
+def action_window(identity: str, start: datetime, end: datetime) -> list[dict]:
+    """Split saturated creation-time windows; fail closed when the one-second cap is reached."""
+    start, end = start.replace(microsecond=0), end.replace(microsecond=0)
+    bounds = f"{start.isoformat()}..{end.isoformat()}"
+    query = urlencode({"per_page": 100, "created": bounds})
+    rows = api_pages(f"repos/{identity}/actions/runs?{query}", jq=".workflow_runs")
+    if len(rows) < 1000:
+        return rows
+    seconds = int((end - start).total_seconds())
+    if seconds < 2:
+        raise ValueError("Saturated workflow creation window")
+    mid = start + timedelta(seconds=seconds // 2)
+    return action_window(identity, start, mid) + action_window(identity, mid, end)
+
+
+def incremental_actions(identity: str, previous: dict, now: datetime) -> list[dict]:
+    """Replace the recent population and revalidate older unfinished runs individually."""
+    # GitHub permits reruns within 30 days of the initial run. Retention/deletion of older
+    # completed runs is reconciled periodically, not inferred from a partial response.
+    lower = min(now - timedelta(days=31), datetime.fromisoformat(previous["last_at"]) - timedelta(hours=1))
+    lower = lower.replace(microsecond=0)
+    records = {}
+    for row in previous["records"]:
+        if datetime.fromisoformat(row["created_at"]) >= lower:
+            continue
+        if row["status"] != "completed":
+            row = normalize_run(api_object(f"repos/{identity}/actions/runs/{row['id']}"))
+        records[row["id"]] = row
+    for run in action_window(identity, lower, now):
+        row = normalize_run(run)
+        records[row["id"]] = row
+    return list(records.values())
+
+
+ACTION_ERRORS = (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError, subprocess.TimeoutExpired)
+
+
+def collect_actions(snapshot: dict, enabled: bool, *, database: Path | None = None, cache_key: str = "",
+                    auth_scope: str | None = None, incremental: bool = False, hours: int = 168,
+                    fresh: bool = False, progress=None) -> dict:
+    """Collect retained workflow metadata with bounded-age incremental reconciliation."""
     if not enabled:
         return {"state": "disabled", "reason": "Enable github_actions_enabled and github_enabled."}
     identity = snapshot.get("repository")
     if not identity:
         return {"state": "unavailable", "reason": "GitHub identity or authentication unavailable."}
+    cache = SyncCache(database, "actions:" + (cache_key or identity), identity, auth_scope, hours,
+                      enabled=incremental, fresh=fresh)
+    previous = cache.previous()
+    if previous:
+        try:
+            records = incremental_actions(identity, previous, cache.now)
+        except ACTION_ERRORS:
+            previous = None
+            if progress:
+                progress("Actions incremental refresh failed; reconciling complete retained history.")
     try:
-        result = {}
-        for run in api_pages(f"repos/{identity}/actions/runs?per_page=100", jq=".workflow_runs"):
-            key = run["id"]
-            attempt = run.get("run_attempt")
-            if type(key) is not int or type(attempt) is not int or attempt < 1:
-                raise ValueError("Invalid workflow run")
-            result[key] = {"id": key, "workflow_id": run["workflow_id"], "status": run["status"],
-                           "conclusion": run.get("conclusion"), "attempt": attempt,
-                           "created_at": timestamp(run["created_at"], required=True),
-                           "started_at": timestamp(run.get("run_started_at")),
-                           "updated_at": timestamp(run.get("updated_at"))}
-        return {"state": "available", "records": list(result.values()),
-                "fetched_at": datetime.now(timezone.utc).isoformat(),
-                "reason": "Retained workflow runs; only latest attempt metadata."}
-    except (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError, subprocess.TimeoutExpired):
+        if previous is None:
+            result = {}
+            for run in api_pages(f"repos/{identity}/actions/runs?per_page=100", jq=".workflow_runs"):
+                row = normalize_run(run)
+                result[row["id"]] = row
+            records = list(result.values())
+        if not cache.save(records, previous) and progress:
+            progress("Actions synchronization cache could not be saved.")
+        reason = ("Incremental retained workflow runs; older completed runs reconciled periodically."
+                  if previous else "Retained workflow runs; only latest attempt metadata.")
+        if progress:
+            progress(f"Actions: {len(records)} records; {'incremental' if previous else 'full'} reconciliation")
+        return {"state": "available", "records": records, "fetched_at": cache.now.isoformat(),
+                "full_reconciled_at": previous["full_at"] if previous else cache.now.isoformat(),
+                "reason": reason}
+    except ACTION_ERRORS:
         return {"state": "unavailable", "reason": "Actions collection failed; check permissions and API limits."}
 
 
