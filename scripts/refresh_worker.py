@@ -16,9 +16,7 @@ from contribution_analytics.snapshots import exclusive_lock  # noqa: E402
 
 def status(stage: str) -> None:
     """Write only non-sensitive phase and timestamp information."""
-    write_json(
-        ROOT / "data" / "cache" / "refresh-status.json", {"stage": stage, "at": datetime.now(UTC).isoformat()}
-    )
+    write_json(ROOT / "data" / "cache" / "refresh-status.json", {"stage": stage, "at": datetime.now(UTC).isoformat()})
 
 
 def main() -> None:

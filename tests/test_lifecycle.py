@@ -53,7 +53,13 @@ def test_pr_review_lifecycle():
     from contribution_analytics.lifecycle import pr_review_lifecycle
 
     rows = [
-        {"number": 1, "merged_at": "2025-01-02T00:00:00Z", "review_state": "unavailable", "additions": 1, "deletions": 1}
+        {
+            "number": 1,
+            "merged_at": "2025-01-02T00:00:00Z",
+            "review_state": "unavailable",
+            "additions": 1,
+            "deletions": 1,
+        }
     ]
     ctx = SimpleNamespace(
         metadata=[{"name": "r", "github_deep": {"state": "available", "pulls": rows}}],
