@@ -42,3 +42,32 @@ def test_hourly_heatmaps_do_not_merge_bins_or_repositories():
     assert len(figure.data) == 2
     assert figure.data[0].z[0][0] == 2
     assert figure.data[1].z[0][0] == 3 and figure.data[1].z[6][23] == 5
+
+
+def test_calendar_github_palette_and_compact_geometry():
+    """Both themes use five discrete levels, month labels and square-cell geometry."""
+    daily = pd.DataFrame({"date": [date(2024, 1, 1), date(2024, 12, 31)], "commits": [1, 5]})
+    for theme, zero, highest in (("plotly_dark", "#161b22", "#39d353"), ("plotly_white", "#ebedf0", "#216e39")):
+        fig = contribution_calendar(daily, 2024, date(2024, 1, 1), date(2024, 12, 31), theme)
+        trace = fig.data[0]
+        assert trace.colorscale[0] == (0, zero)
+        assert trace.colorscale[-1] == (1, highest)
+        assert trace.zmax == 5 and not trace.showscale
+        assert trace.xgap == trace.ygap == 3
+        assert fig.layout.yaxis.scaleanchor == "x" and fig.layout.yaxis.scaleratio == 1
+        assert fig.layout.xaxis.side == "top"
+        assert list(fig.layout.xaxis.ticktext) == "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+        assert fig.layout.height < 300
+        assert sum(value is not None for row in trace.z for value in row) == 366
+        assert sum(value or 0 for row in trace.z for value in row) == 6
+
+
+def test_calendar_duplicate_days_and_zero_activity():
+    """Repeated daily rows are summed and an entirely inactive period remains measurable."""
+    day = date(2024, 2, 29)
+    daily = pd.DataFrame({"date": [day, day], "commits": [2, 3]})
+    for table, total in ((daily, 5), (daily.iloc[:0], 0)):
+        trace = contribution_calendar(table, 2024, day, day).data[0]
+        assert sum(value or 0 for row in trace.z for value in row) == total
+        assert sum(value is not None for row in trace.z for value in row) == 1
+        assert trace.zmax >= 4

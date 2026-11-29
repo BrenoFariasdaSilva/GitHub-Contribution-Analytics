@@ -475,7 +475,7 @@ def all_figures(
     add_figure(
         figures,
         f"{calendar_year} authored commits per day",
-        contribution_calendar(calendar_daily, calendar_year, *dates),
+        contribution_calendar(calendar_daily, calendar_year, *dates, theme=plotly_theme()),
     )
     ranking = commits_data.groupby("contributor", as_index=False).agg(
         commits=("sha", "nunique"),
@@ -1092,11 +1092,20 @@ elif page == "Contributions Calendar":
     year = st.selectbox("Year", sorted(calendar_years.unique(), reverse=True))
     daily = commit_daily(filtered[calendar_years == year], TIMEZONE)
     chart(
-        contribution_calendar(daily, int(year), *dates),
+        contribution_calendar(daily, int(year), *dates, theme=plotly_theme()),
         f"{year} authored commits per day",
     )
     stats = contribution_streaks(daily, year, TIMEZONE)
-    st.json(stats)
+    cards = (
+        ("Authored commits", f"{daily.commits.sum():,}"),
+        ("Active days", stats["active_days"]),
+        ("Longest streak", f'{stats["longest_streak"]} days'),
+        ("Current streak", f'{stats["current_streak"]} days'),
+        ("Average per active day", f'{stats["average_active_day"]:.2f}'),
+    )
+    for column, (label, value) in zip(st.columns(len(cards)), cards, strict=True):
+        column.metric(label, value)
+    st.caption(f'Most active day: {stats["most_active_day"] or "Unavailable"} · Timezone: {TIMEZONE}')
 elif page == "Contributors":
     ranking = contributor_ranking(filtered).merge(
         filtered.groupby("contributor", as_index=False).agg(

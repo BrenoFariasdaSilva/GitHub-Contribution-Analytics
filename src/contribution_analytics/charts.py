@@ -27,13 +27,19 @@ def configure_chart_colors(theme: str) -> None:
 
 def style_chart(figure: go.Figure, title: str, theme: str) -> go.Figure:
     """Apply the same layout to dashboard and exported figures."""
-    figure.update_layout(title=title, template=theme, margin={"l": 20, "r": 20, "t": 45, "b": 20}, legend_title_text="")
+    compact = isinstance(figure.layout.meta, dict) and figure.layout.meta.get("compact_layout")
+    figure.update_layout(title=title, template=theme, legend_title_text="")
+    if not compact:
+        figure.update_layout(margin={"l": 20, "r": 20, "t": 45, "b": 20})
     return figure
 
 
 def png_bytes(figure: go.Figure) -> bytes:
     """Render a high-resolution PNG with a bounded height."""
     height = max(1200, min(3200, max(80 * len(figure.data) + 1000, figure.layout.height or 0)))
+    if isinstance(figure.layout.meta, dict) and figure.layout.meta.get("compact_layout"):
+        width = figure.layout.width or 1100
+        height = max(400, min(3200, round(2400 * (figure.layout.height or 245) / width)))
     return figure.to_image(format="png", width=2400, height=height, scale=2)
 
 

@@ -2,7 +2,13 @@
 
 import plotly.graph_objects as go
 
-from contribution_analytics.charts import chart_has_observations, chart_identity, figure_bundle_signature, png_bytes
+from contribution_analytics.charts import (
+    chart_has_observations,
+    chart_identity,
+    figure_bundle_signature,
+    png_bytes,
+    style_chart,
+)
 
 
 def test_chart_identity_separates_sections_tabs_and_punctuation():
@@ -65,3 +71,18 @@ def test_chart_empty_states_preserve_observed_zero_values():
         go.Histogram(x=[0]),
     ):
         assert chart_has_observations(go.Figure(trace))
+
+
+def test_compact_chart_preserves_margins_and_export_aspect_ratio(monkeypatch):
+    """Calendar exports retain the compact geometry and normal charts keep their defaults."""
+    figure = go.Figure(go.Heatmap(z=[[1]]))
+    figure.update_layout(meta={"compact_layout": True}, width=1100, height=245, margin={"t": 74})
+    style_chart(figure, "Calendar", "plotly_dark")
+    assert figure.layout.margin.t == 74
+
+    def capture(_figure, **kwargs):
+        """Return the renderer arguments to test the calculated aspect ratio."""
+        return kwargs
+
+    monkeypatch.setattr(go.Figure, "to_image", capture)
+    assert png_bytes(figure) == {"format": "png", "width": 2400, "height": 535, "scale": 2}

@@ -10,45 +10,103 @@ from plotly.subplots import make_subplots
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
-def contribution_calendar(daily: pd.DataFrame, year: int, start: date, end: date) -> go.Figure:
-    """Plot one cell per calendar day; mask days outside the selected period or year."""
+CALENDAR_COLORS = {
+    "plotly_dark": ("#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"),
+    "plotly_white": ("#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"),
+}
+
+
+def calendar_scale(maximum: int, theme: str) -> tuple[list, list[str]]:
+    """Map exact counts to four positive intensity bands and a separate zero color."""
+    colors = CALENDAR_COLORS[theme]
+    top = max(4, maximum)
+    limits = [ceil(top * i / 4) for i in range(5)]
+    edges = [0.0, *((limit + 0.5) / top for limit in limits[:-1]), 1.0]
+    scale = [[edge, color] for i, color in enumerate(colors) for edge in edges[i : i + 2]]
+    bands = ["0"] + [f"{low + 1}–{high}" for low, high in zip(limits[:-1], limits[1:], strict=True)]
+    return scale, bands
+
+
+def contribution_calendar(
+    daily: pd.DataFrame, year: int, start: date, end: date, theme: str = "plotly_dark"
+) -> go.Figure:
+    """Render a compact GitHub-style calendar while preserving exact dates and counts."""
     first = date(year, 1, 1)
     last = date(year, 12, 31)
     monday = first - timedelta(days=first.weekday())
     weeks = ceil(((last - monday).days + 1) / 7)
     columns = [monday + timedelta(weeks=week) for week in range(weeks)]
-    counts = dict(zip(pd.to_datetime(daily.date).dt.date, daily.commits, strict=True))
+    counts = daily.assign(date=pd.to_datetime(daily.date).dt.date).groupby("date").commits.sum().to_dict()
     cells = [[week + timedelta(days=weekday) for week in columns] for weekday in range(7)]
     values = [
         [int(counts.get(day, 0)) if max(first, start) <= day <= min(last, end) else None for day in row]
         for row in cells
     ]
-    labels = [week.isoformat() for week in columns]
+    maximum = max((value for row in values for value in row if value is not None), default=0)
+    scale, bands = calendar_scale(maximum, theme)
     figure = go.Figure(
         go.Heatmap(
-            x=labels,
-            y=WEEKDAYS,
+            x=list(range(weeks)),
+            y=list(range(7)),
             z=values,
             customdata=[[day.isoformat() for day in row] for row in cells],
-            colorscale="Greens",
+            colorscale=scale,
             zmin=0,
-            xgap=2,
-            ygap=2,
+            zmax=max(4, maximum),
+            xgap=3,
+            ygap=3,
+            showscale=False,
             hoverongaps=False,
-            hovertemplate="%{customdata}<br>Commits: %{z}<extra></extra>",
-            colorbar={"title": "Commits"},
+            hovertemplate="%{customdata}<br>Authored commits: %{z}<extra></extra>",
         )
     )
-    tick_indices = [0, *[i for i in range(1, weeks) if columns[i].month != columns[i - 1].month]]
+    month_positions = [(date(year, month, 1) - monday).days // 7 for month in range(1, 13)]
     figure.update_xaxes(
-        type="category",
+        range=[-0.5, weeks - 0.5],
         tickmode="array",
-        tickvals=[labels[i] for i in tick_indices],
-        ticktext=[max(columns[i], first).strftime("%b %d") for i in tick_indices],
-        title="Week starting Monday",
+        tickvals=month_positions,
+        ticktext=[date(year, month, 1).strftime("%b") for month in range(1, 13)],
+        side="top",
+        ticks="",
+        showgrid=False,
+        zeroline=False,
+        fixedrange=True,
+        constrain="domain",
     )
-    figure.update_yaxes(autorange="reversed")
-    figure.update_layout(height=350)
+    figure.update_yaxes(
+        range=[6.5, -0.5],
+        tickmode="array",
+        tickvals=[0, 2, 4, 6],
+        ticktext=["Mon", "Wed", "Fri", "Sun"],
+        ticks="",
+        showgrid=False,
+        zeroline=False,
+        fixedrange=True,
+        scaleanchor="x",
+        scaleratio=1,
+        constrain="domain",
+    )
+    background = "#0e1117" if theme == "plotly_dark" else "#ffffff"
+    foreground = "#b1bac4" if theme == "plotly_dark" else "#57606a"
+    figure.update_layout(
+        template=theme,
+        width=1100,
+        height=245,
+        margin={"l": 48, "r": 20, "t": 74, "b": 42},
+        paper_bgcolor=background,
+        plot_bgcolor=background,
+        font={"color": foreground, "size": 12},
+        meta={"compact_layout": True},
+        annotations=[
+            {"xref": "paper", "yref": "paper", "x": 0, "y": -0.23, "text": "Blank = outside selected dates",
+             "showarrow": False, "xanchor": "left", "font": {"size": 11}},
+            {"xref": "paper", "yref": "paper", "x": 1, "y": -0.23,
+             "text": "Less &nbsp;" + " ".join(
+                 f'<span style="color:{color}">■</span>' for color in CALENDAR_COLORS[theme]
+             ) + "&nbsp; More", "showarrow": False, "xanchor": "right", "font": {"size": 13},
+             "hovertext": "Commit counts: " + ", ".join(bands)},
+        ],
+    )
     return figure
 
 
