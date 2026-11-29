@@ -13,6 +13,7 @@ from contribution_analytics.bus_factor import bus_factor
 from contribution_analytics.change_size import change_sizes
 from contribution_analytics.code_quality import quality_functions, quality_summary
 from contribution_analytics.collaboration import review_network, shared_files
+from contribution_analytics.contributor_lifecycle import contributor_lifecycle
 from contribution_analytics.coupling import module_coupling, temporal_coupling
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
@@ -34,6 +35,7 @@ class MetricContext:
     start: date
     end: date
     humans_only: bool = False
+    history: pd.DataFrame | None = None
 
     @property
     def timezone(self) -> str:
@@ -58,6 +60,13 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('contributor_lifecycle', 'Contributor onboarding and retention', 'Contributors',
+               'Monthly first-observed cohorts and 30-day retention: a later active day within 30 days of '
+               'first activity.',
+               'Selected active contributors; first observed in collected Git history; incomplete 30-day '
+               'follow-up excluded.', contributor_lifecycle,
+               requires=(), source='Git',
+               coverage_key=None, chart=('month', 'onboarded')),
     MetricSpec('bus_factor', 'Codebase bus factor', 'Code Ownership',
                'Minimum ranked owners whose attributed surviving lines reach 50% of measured lines.',
                'Current committed default ref; proxy for knowledge risk; ignores date, author and bot filters.',

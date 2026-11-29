@@ -88,5 +88,5 @@ def advanced_tables(commits: pd.DataFrame, files: pd.DataFrame, loc: pd.DataFram
     selected = filter_commits(commits, repos, None, start, end, False, tz)
     research_files = matching_file_changes(files, selected) if {"repo", "sha"}.issubset(files) else files
     tables.update(research_tables(MetricContext(selected, research_files, loc,
-                                               metadata, repos, config, start, end)))
+                                               metadata, repos, config, start, end, history=commits)))
     return tables

@@ -1233,7 +1233,7 @@ def cached_research(key: str, scope: tuple, _ctx: MetricContext):
 def render_research_metrics() -> None:
     """Render shared research tables at the associated dashboard location."""
     ctx = MetricContext(filtered, filtered_files, filtered_loc, metadata, selected_repos, CONFIG,
-                        dates[0], dates[1], human_only)
+                        dates[0], dates[1], human_only, history=commits)
     for spec in SPECS:
         if spec.page != page:
             continue
