@@ -148,9 +148,22 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
         progress("PR cache misses: " + ", ".join(f"{reason}={count}" for reason, count in
                                                 sorted(pr_cache.misses.items())))
     if batch_size and pending:
-        for offset in range(0, len(pending), batch_size):
-            batch = pending[offset:offset + batch_size]
+        offset, size, failures = 0, batch_size, 0
+        while offset < len(pending) and failures < 4:
+            batch = pending[offset:offset + size]
             collected = collect_batch(identity, batch)
+            if not collected:
+                failures += 1
+                if size > 1:
+                    size = max(1, size // 2)
+                    continue  # Retry the same range at lower query cost.
+            else:
+                failures = 0
+            offset += len(batch)
+            if len(collected) < len(batch):
+                size = max(1, size // 2)
+            elif size < batch_size:
+                size = min(batch_size, size + 1)
             for index, pr in batch:
                 if index in collected:
                     results[index] = collected[index]
@@ -160,6 +173,8 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
             if progress:
                 progress(f"GraphQL batch: {len(collected)}/{len(batch)} complete; remaining use REST")
         pending = [(index, pr) for index, pr in pending if index not in results]
+        if pending and progress:
+            progress(f"GraphQL: {len(pending)} PRs require complete REST fallback")
     completed_before_rest = len(results)
     if workers == 1:
         for completed, (index, pr) in enumerate(pending, 1):

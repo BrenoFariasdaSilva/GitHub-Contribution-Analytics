@@ -92,3 +92,27 @@ def test_workflows_overlap_pr_collection(tmp_path, monkeypatch):
     result = main.collect_network("r", {}, tmp_path, config, "key", {"state": "disabled"},
                                   None, True, False, lambda _: None)
     assert result["actions"]["state"] == "available"
+
+
+def test_adaptive_batch_reduces_failed_query(monkeypatch):
+    """An oversized batch retries smaller without losing a PR."""
+    from contribution_analytics import correlation
+
+    prs = [{"number": i, "state": "merged", "created_at": "2025-01-01T00:00:00Z",
+            "merged_at": "2025-01-02T00:00:00Z"} for i in range(1, 5)]
+    sizes = []
+
+    def collect(identity, batch):
+        """Reject large queries, accept small ones."""
+        sizes.append(len(batch))
+        return {i: {**correlation.pr_row(pr), "additions": 1, "review_state": "available",
+                    "detail_collected_at": "2025-01-02T00:00:00Z"}
+                for i, pr in batch} if len(batch) <= 2 else {}
+
+    monkeypatch.setattr(correlation, "collect_batch", collect)
+    monkeypatch.setattr(correlation, "api_pages", lambda *a, **kw: [])
+    snapshot = {"repository": "o/r", "pulls": {"state": "available", "records": prs},
+                "issues": {"state": "available", "records": []}}
+    result = correlation.enrich_github(snapshot, True, batch_size=4)
+    assert sizes[:2] == [4, 2]
+    assert [r["number"] for r in result["pulls"]] == [1, 2, 3, 4]
