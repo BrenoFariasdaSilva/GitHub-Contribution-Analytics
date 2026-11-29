@@ -479,7 +479,7 @@ Standard charts, explorers and dashboard exports are scoped to the active tab. I
 The **Contributions Calendar** uses a compact, Monday-first grid with one square per local authored date,
 month labels above the grid, and five theme-aware GitHub-style color levels. Zero commits are shown in the
 neutral color; dates outside the selected date range/year are blank. Color intensity is relative to the
-maximum observed daily count (at least four levels); hover over a cell for the exact date and commit count.
+maximum observed daily count, with a minimum scale ceiling of four commits; hover over a cell for the exact date and commit count.
 
 In **Contributors**, select an individual Git contributor, confirm their linked GitHub account(s), and choose
 an activity year within the sidebar date range. The profile displays their authored-commit calendar, counts,
@@ -506,7 +506,6 @@ accounts). The existing cache does not store individual review submission dates 
 open/unmerged PRs. Incomplete collection shows partial counts (`≥`, `*`); missing or unlinked categories show
 `N/A`, not zero. Zero total activity has no defined percentage. No new API collection or dependencies are
 required for these profiles.
-
 
 ### GitHub pages
 

@@ -77,7 +77,8 @@ def reviewed_pull_requests(ctx: MetricContext) -> ActivitySource:
                     {"repo": repo, "number": number, "author": login, "date": pr["merged_at"], "pr_author": author}
                 )
         states.append("available" if covered == len(merged) else "partial" if covered else "unavailable")
-    return ActivitySource(pd.DataFrame(records, columns=["repo", "number", "author", "date", "pr_author"]), tuple(states))
+    frame = pd.DataFrame(records, columns=["repo", "number", "author", "date", "pr_author"])
+    return ActivitySource(frame, tuple(states))
 
 
 def activity_sources(ctx: MetricContext) -> dict[str, ActivitySource]:
