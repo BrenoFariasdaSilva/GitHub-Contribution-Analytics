@@ -90,26 +90,13 @@ def analyze(args: argparse.Namespace) -> None:
         close_http()
 
 
-def analyze_repository(index: int, total: int, name: str, item: dict, config: dict,
-                       status: dict, auth_scope: str | None, fresh: bool, optimized: bool = False):
-    """Collect one isolated repository with its own caches and progress prefix."""
-    progress = partial(print, f"[{index}/{total}] {name}:", flush=True)
-    started = perf_counter()
-    progress("starting repository")
-    cache_status = None
-    if "url" in item:
-        with timed_stage(progress, "remote refresh", scope="repo:" + name):
-            repository, cache_status = resolve_remote(name, item["url"], ROOT / "data" / "repositories")
-        progress(f"remote {cache_status}")
-    else:
-        repository = Path(item["path"])
-    cache_key = hashlib.sha256(name.encode()).hexdigest()
+def collect_local(name, item, repository, config, cache_key, cache_status, fresh, progress):
+    """Collect local Git stages independently of network latency."""
     with timed_stage(progress, "Git history and changed files", scope="repo:" + name):
         repo_commits, repo_files, meta = analyze_repo(
             name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
             progress=progress, fresh=fresh)
     meta["source_signature"] = source_signature(item, config)
-    meta["github_auth_scope"] = auth_scope
     if cache_status:
         meta["cache_status"] = cache_status
     with timed_stage(progress, "current tracked lines of code", scope="repo:" + name):
@@ -124,6 +111,17 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
     with timed_stage(progress, "code ownership", scope="repo:" + name):
         meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
                                                progress=progress, fresh=fresh)
+    with timed_stage(progress, "Python static code quality", scope="repo:" + name):
+        meta["quality"] = collect_quality(
+            repository, config, progress=progress,
+            cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
+            fresh=fresh)
+    return repo_commits, repo_files, repo_loc, meta
+
+
+def collect_network(name, item, repository, config, cache_key, status, auth_scope, fresh, optimized, progress):
+    """Collect GitHub metrics under the shared network scheduler."""
+    meta = {}
     with timed_stage(progress, "GitHub issues and pull requests", scope="repo:" + name):
         meta["github"] = collect_github(item, repository, config, status,
                                         database=ROOT / "data" / "cache" / "analytics.sqlite3",
@@ -148,11 +146,35 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
             database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
             incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
             fresh=fresh, progress=progress)
-    with timed_stage(progress, "Python static code quality", scope="repo:" + name):
-        meta["quality"] = collect_quality(
-            repository, config, progress=progress,
-            cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
-            fresh=fresh)
+    return meta
+
+
+def analyze_repository(index: int, total: int, name: str, item: dict, config: dict,
+                       status: dict, auth_scope: str | None, fresh: bool, optimized: bool = False,
+                       *, local_pool=None, network_pool=None):
+    """Collect one isolated repository with its own caches and progress prefix."""
+    progress = partial(print, f"[{index}/{total}] {name}:", flush=True)
+    started = perf_counter()
+    progress("starting repository")
+    cache_status = None
+    if "url" in item:
+        with timed_stage(progress, "remote refresh", scope="repo:" + name):
+            repository, cache_status = resolve_remote(name, item["url"], ROOT / "data" / "repositories")
+        progress(f"remote {cache_status}")
+    else:
+        repository = Path(item["path"])
+    cache_key = hashlib.sha256(name.encode()).hexdigest()
+    local_args = (name, item, repository, config, cache_key, cache_status, fresh, progress)
+    network_args = (name, item, repository, config, cache_key, status, auth_scope, fresh, optimized, progress)
+    if local_pool is None or network_pool is None:
+        repo_commits, repo_files, repo_loc, meta = collect_local(*local_args)
+        meta.update(collect_network(*network_args))
+    else:
+        network_job = network_pool.submit(collect_network, *network_args)
+        local_job = local_pool.submit(collect_local, *local_args)
+        repo_commits, repo_files, repo_loc, meta = local_job.result()
+        meta.update(network_job.result())
+    meta["github_auth_scope"] = auth_scope
     progress(f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
              f"finished repository in {perf_counter() - started:.1f}s")
     if PERFORMANCE:
@@ -193,13 +215,13 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     workers = min(config["repository_workers"], len(jobs))
     print(f"Analyzing {len(jobs)} repositories with {workers} worker(s); "
           f"global API concurrency {config['github_global_max_concurrency']}", flush=True)
-    if workers == 1:
-        results = [analyze_repository(*job) for job in jobs]
-    else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(analyze_repository, *job) for job in jobs]
-            # Preserve configuration order; no partially assembled dataset is published on failure.
-            results = [future.result() for future in futures]
+    with (ThreadPoolExecutor(max_workers=min(workers, 4)) as local_pool,
+          ThreadPoolExecutor(max_workers=workers) as network_pool,
+          ThreadPoolExecutor(max_workers=workers) as pool):
+        futures = [pool.submit(analyze_repository, *job, local_pool=local_pool, network_pool=network_pool)
+                   for job in jobs]
+        # Preserve configuration order; no partially assembled dataset is published on failure.
+        results = [future.result() for future in futures]
     for repo_commits, repo_files, repo_loc, meta in results:
         commits.append(repo_commits)
         files.append(repo_files)

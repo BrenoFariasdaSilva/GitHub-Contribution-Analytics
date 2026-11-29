@@ -26,3 +26,30 @@ def test_parallel_workflow_pages(monkeypatch):
 
     monkeypatch.setattr(client, "rest", page)
     assert [r["id"] for r in client.workflow_pages("repos/o/r/actions/runs?per_page=2")] == list(range(1, 6))
+
+
+def test_separate_collectors_overlap(tmp_path, monkeypatch):
+    """The network collector can begin while local collection is still active."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    import main
+
+    started = Event()
+
+    def local(*args):
+        """Wait for network work before completing local collection."""
+        assert started.wait(2)
+        return [], [], [], {}
+
+    def network(*args):
+        """Signal independent network collection."""
+        started.set()
+        return {"github": {}}
+
+    monkeypatch.setattr(main, "collect_local", local)
+    monkeypatch.setattr(main, "collect_network", network)
+    with ThreadPoolExecutor(1) as cpu, ThreadPoolExecutor(1) as io:
+        result = main.analyze_repository(1, 1, "r", {"path": str(tmp_path)}, {}, {}, None, True,
+                                         local_pool=cpu, network_pool=io)
+    assert result[3]["github"] == {}
