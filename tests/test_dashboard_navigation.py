@@ -313,11 +313,16 @@ def test_contributor_profile_changes_identity_and_preserves_scope(dashboard_proj
     app.query_params.update(tab="CCDSIAA", page="Contributors")
     app.run()
     check_page(app, "Contributors")
+    # The provenance snapshot can extend the date range past the fixture activity year.
+    year = next(widget for widget in app.selectbox if widget.label == "Activity year")
+    year.set_value(2025).run()
+    check_page(app, "Contributors")
     metrics = {metric.label: metric.value for metric in app.metric}
     assert [metrics[label] for label in ("Commits", "Code review", "Issues", "Pull requests")] == ["2", "0", "2", "2"]
     profile = next(widget for widget in app.selectbox if widget.label == "Contributor profile")
     profile.set_value("Grace").run()
     check_page(app, "Contributors")
+    assert next(widget for widget in app.selectbox if widget.label == "Activity year").value == 2025
     metrics = {metric.label: metric.value for metric in app.metric}
     assert [metrics[label] for label in ("Commits", "Code review", "Issues", "Pull requests")] == ["2", "2", "0", "0"]
     chart_titles = [go.Figure(json.loads(element.proto.spec)).layout.title.text for element in app.get("plotly_chart")]
