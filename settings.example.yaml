@@ -21,13 +21,16 @@ tabs:
 #        url: git@github.com:OWNER/private-project.git
 display_name: ""
 timezone: America/Sao_Paulo
+
 # Collect issue and pull request data with authenticated GitHub CLI (make gh-login).
 github_enabled: true
+
 # Opt-in committed default-ref blame attribution; unrelated to issues and PRs.
 ownership_enabled: false
 exclude_dirs: [node_modules, .git, dist, build, coverage, .next, .venv, venv, vendor, generated]
 exclude_files: [yarn.lock, package-lock.json, pnpm-lock.yaml]
 bot_patterns: ['[bot]', 'bot@', 'dependabot']
+
 # Exact author email/name aliases only. Do not merge identities by similarity.
 aliases: {}
 
@@ -51,32 +54,42 @@ github_actions_enabled: false
 code_quality_enabled: false
 
 # Concurrent deep GitHub PR requests (1–4). Use 1 if rate limited.
-github_workers: 1
+github_workers: 4
 
 # Optional bounded-freshness reuse of merged PR details/reviews, 0 = fetch every time.
 # Even merged reviews can change; fresh PR updated_at invalidates reuse, and TTL bounds other changes.
-github_pr_cache_hours: 0
+github_pr_cache_hours: 168
 
 # Optional persistent HTTPS sessions authenticated via gh.
-github_transport: cli
+github_transport: auto
+
 # 0 disables GraphQL; positive values batch up to 25 merged PRs.
-github_graphql_batch_size: 0
+github_graphql_batch_size: 25
+
 # Bounded incremental workflow synchronization; periodic full reconciliation.
-github_actions_incremental_enabled: false
+github_actions_incremental_enabled: true
 github_full_reconcile_hours: 168
+
 # Incremental issue/PR synchronization; full reconciliation bounds stale deletions.
-github_incremental_enabled: false
+github_incremental_enabled: true
+
 # Revalidate compatible REST pages using ETag/Last-Modified.
-github_conditional_requests: false
+github_conditional_requests: true
+
 # Global limit across all repository workers and API transports.
 github_global_max_concurrency: 4
+
 # Independent local repository jobs; the global API budget remains shared.
-repository_workers: 1
+repository_workers: 8
+
 # Serve the last compatible dataset during local refresh when explicitly enabled.
-startup_mode: refresh_first
+startup_mode: stale_while_revalidate
+
 # Skip unchanged report groups and preserve identical files.
-incremental_exports: false
+incremental_exports: true
+
 # Render individual PNG assets only when requested; ZIP export remains available.
-png_on_demand: false
+png_on_demand: true
+
 # Persist local stage durations and API counters; never uploads telemetry.
-performance_history_enabled: false
+performance_history_enabled: true
