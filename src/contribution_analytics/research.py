@@ -89,7 +89,7 @@ SPECS: tuple[MetricSpec, ...] = (
                'Selected dates; all GitHub release authors; only repositories with successful release '
                'collection.', release_cadence,
                requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
-               coverage_key='github_deep', chart=('month', 'published_releases')),
+               coverage_key='github_deep.releases_coverage', chart=('month', 'published_releases')),
     MetricSpec('engineering_seasonality', 'Engineering seasonality', 'Commit Patterns',
                'Commit counts and share by local weekday and hour; distinct repository/SHA observations.',
                'Selected authored dates, time zone, contributor and bot filters; descriptive calendar pattern.',
@@ -114,13 +114,13 @@ SPECS: tuple[MetricSpec, ...] = (
                'Merged PRs in selected dates; only measured sizes and reviews; unreviewed PRs excluded.',
                pr_size_review_latency,
                requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
-               coverage_key='github_deep', chart=('churn', 'latency_hours')),
+               coverage_key='github_deep.review_pairs_coverage', chart=('churn', 'latency_hours')),
     MetricSpec('pr_size_merge_latency', 'PR size versus merge latency', 'Pull Requests',
                'Per-PR churn and elapsed hours from creation to merge; repository Spearman rank association.',
                'Merged PRs in selected dates with measured size; bot filter on PR authors; Git author '
                'selection ignored.', pr_size_merge_latency,
                requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
-               coverage_key='github_deep', chart=('churn', 'latency_hours')),
+               coverage_key='github_deep.details_coverage', chart=('churn', 'latency_hours')),
     MetricSpec('process_control', 'Statistical process control', 'Churn & Rework',
                'Weekly ordinary churn versus trailing eight complete weeks mean plus/minus three sample SD.',
                'Monday–Sunday full weeks, including zero weeks; descriptive signal, not calibrated control '
@@ -270,6 +270,21 @@ def collection_coverage(ctx: MetricContext, key: str) -> pd.DataFrame:
     for repo in ctx.repositories:
         entry = by_repo.get(repo, {})
         fetched = None
+        if key.startswith("github_deep.") and key.endswith("_coverage"):
+            deep = entry.get("github_deep", {})
+            sources = {r["source"]: r for r in deep.get("coverage", [])}
+            requested = {"releases_coverage": ("releases",), "details_coverage": ("PR details",),
+                         "review_pairs_coverage": ("PR details", "PR reviews")}[key.split(".")[-1]]
+            states = [sources.get(source, {}).get("state", "not collected") for source in requested]
+            state = ("available" if all(s == "available" for s in states) else
+                     "partial" if any(s in {"available", "partial"} for s in states) else "not collected")
+            # Without both measurements there can be no valid review-latency pair.
+            if len(requested) > 1 and any(s not in {"available", "partial"} for s in states):
+                state = "unavailable"
+            rows.append({"repo": repo, "state": state, "reason": "; ".join(
+                f"{source}: {status}" for source, status in zip(requested, states, strict=True)),
+                         "fetched_at": deep.get("fetched_at")})
+            continue
         for part in key.split("."):
             fetched = entry.get("fetched_at", fetched)
             entry = entry.get(part, {})
