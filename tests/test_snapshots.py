@@ -72,8 +72,7 @@ def test_exclusive_lock_rejects_second_writer(tmp_path):
     from contribution_analytics.snapshots import exclusive_lock
 
     lock = tmp_path / "writer.lock"
-    with exclusive_lock(lock):
-        with pytest.raises(RuntimeError, match="writer is already active"), exclusive_lock(lock):
-            pytest.fail("Second writer acquired the lock")
+    with exclusive_lock(lock), pytest.raises(RuntimeError, match="writer is already active"), exclusive_lock(lock):
+        pytest.fail("Second writer acquired the lock")
     with exclusive_lock(lock):
         assert lock.is_file()
