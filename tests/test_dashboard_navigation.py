@@ -335,9 +335,22 @@ def test_contributor_profile_changes_identity_and_preserves_scope(dashboard_proj
     assert metrics["Commits"] == "2" and metrics["Code review"] == "N/A"
     # GitHub-only activity can still be shown even when local commits are not linked.
     profile = next(widget for widget in app.selectbox if widget.label == "Contributor profile")
-    profile.set_value(None).run()
+    github_only = "GitHub-only account (no linked Git author)"
+    profile.set_value(github_only).run()
+    check_page(app, "Contributors")
+    assert next(widget for widget in app.selectbox if widget.label == "Contributor profile").value == github_only
     accounts = next(widget for widget in app.multiselect if widget.label == "Linked GitHub accounts")
     accounts.set_value(["ada"]).run()
     check_page(app, "Contributors")
     metrics = {metric.label: metric.value for metric in app.metric}
-    assert metrics["Commits"] == "N/A" and metrics["Issues"] == "2"
+    assert next(widget for widget in app.selectbox if widget.label == "Contributor profile").value == github_only
+    assert [metrics[label] for label in ("Commits", "Code review", "Issues", "Pull requests")] == ["N/A", "0", "2", "2"]
+    chart_titles = [go.Figure(json.loads(element.proto.spec)).layout.title.text for element in app.get("plotly_chart")]
+    assert "Activity overview — ada" in chart_titles
+    assert not any("authored commits —" in title for title in chart_titles if title)
+    profile = next(widget for widget in app.selectbox if widget.label == "Contributor profile")
+    profile.set_value("Ada").run()
+    check_page(app, "Contributors")
+    assert next(widget for widget in app.selectbox if widget.label == "Activity year").value == 2025
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["Commits"] == "2"

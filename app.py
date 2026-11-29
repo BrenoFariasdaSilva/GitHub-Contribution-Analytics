@@ -829,12 +829,16 @@ def render_contributor_profile() -> None:
     )
     sources = activity_sources(ctx)
     scope = fingerprint([active_tab, selected_repos, selected_people, human_only, names])
-    person = st.selectbox(
+    # None is Streamlit's empty-selection value, not a stable selectable identity.
+    github_only_option = "GitHub-only account (no linked Git author)"
+    while github_only_option in names:
+        github_only_option += " (mode)"
+    selection = st.selectbox(
         "Contributor profile",
-        [*names, None],
-        format_func=lambda name: name if name is not None else "GitHub-only account (no linked Git author)",
+        [*names, github_only_option],
         key=filter_key(f"profile-person-{scope}"),
     )
+    person = None if selection == github_only_option else selection
     configured = CONFIG.get("github_contributor_logins", {})
     defaults = sorted({login.casefold() for login in configured.get(person, noreply_logins(history, person))})
     if human_only:
