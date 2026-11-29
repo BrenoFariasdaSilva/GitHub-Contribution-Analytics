@@ -143,3 +143,16 @@ def test_parallel_pr_observations(monkeypatch):
     with ThreadPoolExecutor(2) as pool:
         result = correlation.collect_pr("o/r", pr, pool)
     assert result["additions"] == 1 and result["review_state"] == "available"
+
+
+def test_adaptive_scheduler_never_exceeds_ceiling():
+    """Throttling reduces concurrency and successful responses restore it gradually."""
+    from contribution_analytics.api_scheduler import APIScheduler
+
+    scheduler = APIScheduler(4)
+    scheduler.defer(1)
+    assert scheduler.capacity == 2
+    scheduler.blocked_until = 0
+    for _ in range(40):
+        scheduler.observe(200, {})
+    assert scheduler.capacity == scheduler.limit == 4

@@ -90,6 +90,8 @@ def gh_run(*args: str) -> subprocess.CompletedProcess[str]:
         )
         if result.returncode and ("rate limit" in result.stderr.lower() or "http 429" in result.stderr.lower()):
             SCHEDULER.defer(60)
+        elif result.returncode == 0:
+            SCHEDULER.succeeded()
         return result
 
 
