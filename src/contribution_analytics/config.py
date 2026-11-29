@@ -165,4 +165,6 @@ def load_config(path: str | Path) -> dict[str, Any]:
         raise ValueError("repository_workers must be an integer from 1 to 8")
     if config.setdefault("startup_mode", "refresh_first") not in ("refresh_first", "stale_while_revalidate"):
         raise ValueError("startup_mode must be refresh_first or stale_while_revalidate")
+    if type(config.setdefault("incremental_exports", False)) is not bool:
+        raise ValueError("incremental_exports must be a YAML boolean")
     return config

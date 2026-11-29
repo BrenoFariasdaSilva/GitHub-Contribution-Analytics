@@ -23,6 +23,7 @@ from contribution_analytics.code_quality import collect_quality
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import enrich_github
+from contribution_analytics.export_cache import code_version, export_group, group_signature
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
 from contribution_analytics.github import (
@@ -232,27 +233,42 @@ def export_reports(args: argparse.Namespace) -> None:
     paths = []
     tabs = repository_tabs(config)
     start, end = full_history_period(commits, metadata, str(config["timezone"]))
+    reuse = config["incremental_exports"] and not getattr(args, "fresh", False)
+    version = code_version(ROOT)
+    manifests = ROOT / "data" / "cache" / "exports"
     for index, (tab, repositories) in enumerate(tabs.items(), 1):
         progress = partial(print, f"[Export {index}/{len(tabs)}] {tab}:", flush=True)
         started = perf_counter()
         scoped = scope_data(commits, files, loc, metadata, repositories)
+        output = tab_export_dir(ROOT, config, tab)
+        key = hashlib.sha256(str(output).encode()).hexdigest()
+        signature = group_signature(scoped, version, identity.title, identity.slug, config, str(start), str(end))
         with timed_stage(progress, "standard reports"):
-            paths.extend(
-                export_all(
-                    ROOT, *scoped, identity, str(config["timezone"]), output_dir=tab_export_dir(ROOT, config, tab),
-                    github_enabled=config["github_enabled"], repositories=repositories,
-                )
-            )
+            paths.extend(export_group(
+                output, manifests / f"{key}-standard.json", signature,
+                lambda folder: export_all(ROOT, *scoped, identity, str(config["timezone"]), output_dir=folder,
+                                          github_enabled=config["github_enabled"], repositories=repositories),
+                reuse=reuse, progress=progress,
+            ))
         with timed_stage(progress, "advanced metrics and reports"):
-            tables = advanced_tables(*scoped, repositories, config, start, end)
-            paths.extend(export_tables(tab_export_dir(ROOT, config, tab), tables))
+            paths.extend(export_group(
+                output, manifests / f"{key}-advanced.json", signature,
+                lambda folder: export_tables(folder, advanced_tables(*scoped, repositories, config, start, end)),
+                reuse=reuse, progress=progress,
+            ))
         progress(f"finished tab in {perf_counter() - started:.1f}s")
     if "tabs" in config:
-        with timed_stage(partial(print, flush=True), "cross-project comparison exports"):
-            comparison = compare_tabs(tabs, commits, loc, metadata, start, end, False, str(config["timezone"]),
-                                      rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"])
-            paths.extend(export_tables(ROOT / "exports" / "comparison", {"project_comparison": comparison}))
-    print(f"Generated {len(paths)} exports")
+        progress = partial(print, flush=True)
+        with timed_stage(progress, "cross-project comparison exports"):
+            signature = group_signature((commits, files, loc, metadata), version, config, str(start), str(end))
+            paths.extend(export_group(
+                ROOT / "exports" / "comparison", manifests / "comparison.json", signature,
+                lambda folder: export_tables(folder, {"project_comparison": compare_tabs(
+                    tabs, commits, loc, metadata, start, end, False, str(config["timezone"]),
+                    rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"])}),
+                reuse=reuse, progress=progress,
+            ))
+    print(f"Available {len(paths)} exports (generated or reused)")
 
 
 def diagnostics(args: argparse.Namespace) -> None:
@@ -307,6 +323,7 @@ def main() -> None:
     analyze_parser.set_defaults(func=analyze)
     export_parser = actions.add_parser("export", help="Create CSV, JSON, and HTML exports")
     export_parser.add_argument("--all", action="store_true", help="Export all available report formats")
+    export_parser.add_argument("--fresh", action="store_true", help="Recompute and rewrite every report")
     export_parser.set_defaults(func=export)
     diagnostics_parser = actions.add_parser("diagnostics", help="Inspect local repositories and remote caches")
     diagnostics_parser.add_argument("--refresh", action="store_true", help="Clone or refresh remote caches")

@@ -74,3 +74,5 @@ github_global_max_concurrency: 4
 repository_workers: 1
 # Serve the last compatible dataset during local refresh when explicitly enabled.
 startup_mode: refresh_first
+# Skip unchanged report groups and preserve identical files.
+incremental_exports: false

@@ -229,7 +229,7 @@ def main() -> None:
             command = ("--fresh",) if args.fresh else ()
             run(python, setup, "run", python, "main.py", "analyze", "--repo", "all", *command)
         with stage("report generation"):
-            run(python, setup, "run", python, "main.py", "export", "--all")
+            run(python, setup, "run", python, "main.py", "export", "--all", *command)
         print("[Startup] Starting Streamlit server", flush=True)
         launch_dashboard(python, started)
 
