@@ -54,3 +54,9 @@ independent local and network stages, and keeps the configured global API ceilin
 active concurrency until successful requests permit recovery. GraphQL population collection in the
 optimized fresh mode falls back to REST on incomplete identities, labels, or pages. The standard
 processed CSV/JSON formats and atomic snapshot publication remain unchanged.
+
+
+### Bounded GitHub snapshot reuse
+
+`github_snapshot_cache_minutes` and `github_actions_cache_minutes` default to `0`. Set an integer from 0 to 60
+to opt into bounded-age reuse. See [extended engineering analytics](advanced-dashboards.md#warm-runs).
