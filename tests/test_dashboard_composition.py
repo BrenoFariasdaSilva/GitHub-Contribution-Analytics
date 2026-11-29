@@ -30,3 +30,8 @@ def test_pull_request_efficiency_page():
 def test_predictive_repository_analytics_page():
     """Verify predictive repository analytics page."""
     assert 'Predictive Repository Analytics' in DASHBOARDS
+
+
+def test_maintainability_and_technical_debt_page():
+    """Verify maintainability and technical debt page."""
+    assert 'Maintainability and Technical Debt' in DASHBOARDS

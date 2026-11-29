@@ -56,4 +56,16 @@ DASHBOARDS: dict[str, Dashboard] = {
             'kaplan_meier',
         ),
     ),
+    'Maintainability and Technical Debt': Dashboard(
+        'Python-only static analysis, code age and change concentration are proxies; no monetary '
+        'technical-debt estimate or universal maintainability score is inferred. ',
+        (
+            'code_quality_summary',
+            'code_quality_functions',
+            'code_age_distribution',
+            'change_size_distribution',
+            'module_coupling',
+            'ownership_fragmentation',
+        ),
+    ),
 }
