@@ -104,6 +104,15 @@ def load_config(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"Repository {name!r}: path must be a nonempty string")
     config.setdefault("timezone", "America/Sao_Paulo")
     config.setdefault("aliases", {})
+    contributor_logins = config.setdefault("github_contributor_logins", {})
+    if not isinstance(contributor_logins, dict) or any(
+        not isinstance(name, str)
+        or not name.strip()
+        or not isinstance(logins, list)
+        or not all(isinstance(login, str) and re.fullmatch(r"[A-Za-z0-9-]+(?:\[bot\])?", login) for login in logins)
+        for name, logins in contributor_logins.items()
+    ):
+        raise ValueError("github_contributor_logins must map contributor names to lists of GitHub logins")
     config.setdefault("exclude_dirs", [])
     config.setdefault("exclude_files", [])
     config.setdefault("bot_patterns", [])

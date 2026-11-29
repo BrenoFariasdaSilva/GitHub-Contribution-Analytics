@@ -33,6 +33,11 @@ bot_patterns: ['[bot]', 'bot@', 'dependabot']
 
 # Exact author email/name aliases only. Do not merge identities by similarity.
 aliases: {}
+# Optional explicit links from canonical Git contributor names to GitHub login(s).
+# Used only by contributor activity profiles; does not alter collected history.
+# github_contributor_logins:
+#   Ada Lovelace: [ada-lovelace]
+github_contributor_logins: {}
 
 # Optional first-parent line provenance (may be expensive on the first analysis).
 rework_enabled: false

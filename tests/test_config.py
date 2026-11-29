@@ -161,3 +161,24 @@ def test_snapshot_cache_minute_boundaries(tmp_path, minutes):
     config = load_config(path)
     assert config["github_snapshot_cache_minutes"] == minutes
     assert config["github_actions_cache_minutes"] == minutes
+
+
+@pytest.mark.parametrize("value", ["[]", "{Ada: ada}", "{Ada: [123]}", "{Ada: ['invalid login']}"])
+def test_invalid_contributor_login_mapping(tmp_path, value):
+    """Reject malformed optional identity mappings before rendering a profile."""
+    path = tmp_path / "settings.yaml"
+    path.write_text(
+        f"repositories:\n  sample:\n    path: /tmp/sample\ngithub_contributor_logins: {value}\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="github_contributor_logins"):
+        load_config(path)
+
+
+def test_contributor_login_mapping_is_optional_and_explicit(tmp_path):
+    """Keep existing settings compatible and accept explicit account aliases."""
+    path = tmp_path / "settings.yaml"
+    base = "repositories:\n  sample:\n    path: /tmp/sample\n"
+    path.write_text(base, encoding="utf-8")
+    assert load_config(path)["github_contributor_logins"] == {}
+    path.write_text(base + "github_contributor_logins: {Ada: [Ada-Dev, ada-alt]}\n", encoding="utf-8")
+    assert load_config(path)["github_contributor_logins"] == {"Ada": ["Ada-Dev", "ada-alt"]}
