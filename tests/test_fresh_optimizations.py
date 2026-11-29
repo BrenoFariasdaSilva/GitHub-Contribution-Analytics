@@ -170,3 +170,29 @@ def test_graphql_population_preserves_rest_fields(monkeypatch):
     monkeypatch.setattr(github, "graphql", lambda _: {"repository": {"issues": connection}})
     result = github.normalize_records(github.graphql_population("o/r", "issues"), "issues", [])
     assert result[0]["id"] == 4294967299 and result[0]["bug_label"] and not result[0]["is_bot"]
+
+
+def test_incremental_blame_matches_porcelain(tmp_path, monkeypatch):
+    """Real Git range attribution matches the line-by-line reference."""
+    import subprocess
+
+    from contribution_analytics import ownership
+    from contribution_analytics.ownership import blame_counts, porcelain_counts
+
+    for args in [("init",), ("config", "user.name", "Alice"), ("config", "user.email", "alice@example.test")]:
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+    source = tmp_path / "sample.txt"
+    source.write_text("one\ntwo\nthree\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-m", "first"], check=True, capture_output=True)
+    source.write_text("one\nnew\nthree\n")
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=Bob", "commit", "-am", "second"],
+                   check=True, capture_output=True)
+    expected = porcelain_counts(tmp_path, "HEAD", source.name, {})
+
+    def unexpected(*args):
+        """Fail if the optimized parser silently uses its fallback."""
+        raise AssertionError("unexpected fallback")
+
+    monkeypatch.setattr(ownership, "porcelain_counts", unexpected)
+    assert blame_counts(tmp_path, "HEAD", source.name, {}) == expected

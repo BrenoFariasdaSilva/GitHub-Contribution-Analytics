@@ -27,7 +27,7 @@ def tracked_blobs(repo: Path, head: str):
                 yield mode, oid, path
 
 
-def blame_counts(repo: Path, head: str, path: str, aliases: dict) -> Counter:
+def porcelain_counts(repo: Path, head: str, path: str, aliases: dict) -> Counter:
     """Count canonical identities from line porcelain; never retain source text or email."""
     counts = Counter()
     name, email = "", ""
@@ -39,6 +39,39 @@ def blame_counts(repo: Path, head: str, path: str, aliases: dict) -> Counter:
         elif line.startswith("\t"):
             counts[canonical(name, email, aliases)] += 1
     return counts
+
+
+def blame_counts(repo: Path, head: str, path: str, aliases: dict) -> Counter:
+    """Use compact blame ranges instead of repeating metadata and source for every line."""
+    try:
+        identities, ranges = {}, []
+        current, name, email = None, None, None
+        for line in run_git(repo, "blame", "--incremental", head, "--", path).splitlines():
+            if match := re.fullmatch(r"([0-9a-f]{40}|[0-9a-f]{64}) (\d+) (\d+) (\d+)", line):
+                oid, _, final, count = match.groups()
+                current = (oid, int(final), int(count))
+                name, email = None, None
+            elif line.startswith("author "):
+                name = line.removeprefix("author ")
+            elif line.startswith("author-mail "):
+                email = line.removeprefix("author-mail ").strip("<>")
+            elif line.startswith("filename ") and current:
+                oid, final, count = current
+                if name is not None and email is not None:
+                    identities[oid] = canonical(name, email, aliases)
+                ranges.append((final, count, identities[oid]))
+                current = None
+        counts, next_line = Counter(), 1
+        for final, count, identity in sorted(ranges):
+            if final != next_line or count <= 0:
+                raise ValueError("Invalid blame range coverage")
+            counts[identity] += count
+            next_line += count
+        if current or not ranges:
+            raise ValueError("Incomplete blame ranges")
+        return counts
+    except (RuntimeError, OSError, ValueError, KeyError):
+        return porcelain_counts(repo, head, path, aliases)
 
 
 def ownership_policy(repo: Path, config: dict) -> str | None:
