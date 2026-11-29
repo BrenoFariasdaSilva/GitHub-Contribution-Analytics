@@ -1,0 +1,490 @@
+{
+  "capture_date": "2026-11-29",
+  "source_commit": "c5a13fa",
+  "primary_tab": "CCDSIAA",
+  "section_count": 34,
+  "validated_primary_sections": 34,
+  "entries": [
+    {
+      "section": "Overview",
+      "asset": "docs/assets/dashboards/01-overview-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Overview dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "ca5b4ed50b7a8a573b21c9e258c1f78cc0f0d29474d14f1d3ba01c73f3d8f9b1"
+    },
+    {
+      "section": "Overview",
+      "asset": "docs/assets/dashboards/01-overview-light.png",
+      "theme": "light",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Overview dashboard (light theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "4405513c496316086a3450d8b9f0b87dccfd89b2518884d9d5928bb439aff4b5"
+    },
+    {
+      "section": "Contributions Calendar",
+      "asset": "docs/assets/dashboards/02-contributions-calendar-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Contributions Calendar dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "15148c7d584efacbdf48262012082946f20165b97296084e3ecf0df0bc84910a"
+    },
+    {
+      "section": "Contributions Calendar",
+      "asset": "docs/assets/dashboards/02-contributions-calendar-light.png",
+      "theme": "light",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Contributions Calendar dashboard (light theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "ccfb2a905e17316c15eb29c420a59da16828457fae04a1f17033474acff5663d"
+    },
+    {
+      "section": "Contributors",
+      "asset": "docs/assets/dashboards/03-contributors-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Contributors dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "445b8e9af3e4c9e010a6923d797cc2c637c8a31e878c5cc00539a01079cd631e"
+    },
+    {
+      "section": "Contributors",
+      "asset": "docs/assets/dashboards/03-contributors-light.png",
+      "theme": "light",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Contributors dashboard (light theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "17271b875caaf0c098bf6a25e192ada6240251e81f5b35c279f1cb9366833419"
+    },
+    {
+      "section": "Git Commits",
+      "asset": "docs/assets/dashboards/04-git-commits-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Git Commits dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "ba3cbe1c774b20716e7854a2256f3a0c782b9887750fba1353a4830cc8d522b5"
+    },
+    {
+      "section": "Lines of Code",
+      "asset": "docs/assets/dashboards/05-lines-of-code-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Lines of Code dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "a41bf9ed5ad57a1feeec74ae10434eca141908bf2b2e9b2f3397a45244e2a70b"
+    },
+    {
+      "section": "Code Ownership",
+      "asset": "docs/assets/dashboards/06-code-ownership-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Code Ownership dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "179473d30ff15ce6e7f6b09a226a77377ac97888b1aeb28b1555abe1df5abbaf"
+    },
+    {
+      "section": "Pull Requests",
+      "asset": "docs/assets/dashboards/07-pull-requests-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Pull Requests dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "cbb6f7e4798bffcaa098269bb5e1c83ed4b683ee4c46d1ea1df598a85f535467"
+    },
+    {
+      "section": "Issues",
+      "asset": "docs/assets/dashboards/08-issues-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Issues dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "3c0dfbda8af528ec93cd725a0b2b2ec5e87b4030d8d0f43d835a9b0b595a34bb"
+    },
+    {
+      "section": "Repository Comparison",
+      "asset": "docs/assets/dashboards/09-repository-comparison-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Repository Comparison dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "848fe48a7ee0b72e1d69c0b3ddce4eb20fba35c6d352ee3d86a097a6b407bfa0"
+    },
+    {
+      "section": "Project Comparison",
+      "asset": "docs/assets/dashboards/10-project-comparison-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Project Comparison dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "d118fd3db3a3203e1b068c529729d2361e9458c504fe997ca2f0d78e9d2070be"
+    },
+    {
+      "section": "Languages",
+      "asset": "docs/assets/dashboards/11-languages-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Languages dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "10bbc96a83c6d5065aaec0977b1108b9fb9127a20916a4c5de57b899a848b693"
+    },
+    {
+      "section": "Files and Modules",
+      "asset": "docs/assets/dashboards/12-files-and-modules-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Files and Modules dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "d312a05e684db534cdd63b50419b00222515963220283ff926bcda74adcfcbe7"
+    },
+    {
+      "section": "Collaboration",
+      "asset": "docs/assets/dashboards/13-collaboration-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Collaboration dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "9c455391a87fadc9e6d863f5c2d53279bc1ea090afbbf512088c27c0197fc5ec"
+    },
+    {
+      "section": "Historical Trends",
+      "asset": "docs/assets/dashboards/14-historical-trends-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Historical Trends dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "e4a89988deca317c8ce64d10fee55c2ef68ffe794dd0f4ba43f878c058265337"
+    },
+    {
+      "section": "Data Explorer",
+      "asset": "docs/assets/dashboards/15-data-explorer-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Data Explorer dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "003c3c3c958c0c849c390278336d2b1d598ff078e672f91153acfecdfd585ee4"
+    },
+    {
+      "section": "Export Reports",
+      "asset": "docs/assets/dashboards/16-export-reports-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Export Reports dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "8fa3daf2324864a9e02ccc17c4d4779fb9cf048bb3835015ae1802531df8ec7e"
+    },
+    {
+      "section": "Configuration / Data Sources",
+      "asset": "docs/assets/dashboards/17-configuration-data-sources-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Configuration / Data Sources dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "8c322c016626aa89ab274bfccce8282d3696b60ef39889ac14cab067fcfb5725"
+    },
+    {
+      "section": "Repository Activity",
+      "asset": "docs/assets/dashboards/18-repository-activity-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Repository Activity dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "0920baca21dccef1657a3f6da163e8d1c271fd50bd72b94847c035fda5223b8d"
+    },
+    {
+      "section": "Contributor Insights",
+      "asset": "docs/assets/dashboards/19-contributor-insights-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Contributor Insights dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "7b3001ccc01d46b9f51666a73aa27ebaebcea4617f5afb365238121797fac6cc"
+    },
+    {
+      "section": "Code Evolution",
+      "asset": "docs/assets/dashboards/20-code-evolution-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Code Evolution dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "4e85c5ac1626ecf53aed92ed18db764f699ace3498c7520d3a07e9b94d465db4"
+    },
+    {
+      "section": "Churn & Rework",
+      "asset": "docs/assets/dashboards/21-churn-and-rework-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Churn & Rework dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "bf1adab815d9d2c2c43299ec7199fc961ffe816733eb987ac13b21d6096a96ff"
+    },
+    {
+      "section": "Commit Patterns",
+      "asset": "docs/assets/dashboards/22-commit-patterns-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Commit Patterns dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "6924f3a96f82f278917dcf4a9aa9f7cf885ddc2b4003b323efc88230f2b47a18"
+    },
+    {
+      "section": "Metric Definitions",
+      "asset": "docs/assets/dashboards/23-metric-definitions-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Metric Definitions dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "78ee97f9a3121ecbe358f8e4a1fa220e5afc8b90ebed1c024741500d08d3d536"
+    },
+    {
+      "section": "CI / CD",
+      "asset": "docs/assets/dashboards/24-ci-cd-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "CI / CD dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "aa98f74f6a1e61a5f4f46bd151da55fe1becac0d70232840b0293bcc7f96b9db"
+    },
+    {
+      "section": "Code Quality",
+      "asset": "docs/assets/dashboards/25-code-quality-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Code Quality dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "d9f9773588872a2e264e14be6afdc530b12baca5821e7c6bd645a11ce3a0dec7"
+    },
+    {
+      "section": "Engineering Knowledge Risk",
+      "asset": "docs/assets/dashboards/26-engineering-knowledge-risk-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Engineering Knowledge Risk dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "76b91e4404d19888952c13530802a606c5920e46e420f49b93d90d70440973d0"
+    },
+    {
+      "section": "Contributor Lifecycle",
+      "asset": "docs/assets/dashboards/27-contributor-lifecycle-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Contributor Lifecycle dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "fe7c5a9e3f96630ac38945862adc4fc35648367a059acbc94c338cad158fb7d5"
+    },
+    {
+      "section": "Pull Request Efficiency",
+      "asset": "docs/assets/dashboards/28-pull-request-efficiency-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Pull Request Efficiency dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "21af7a01a8cdc28b873781b8d0816e61999afeca7ff8c82b74b59b6307b67ff9"
+    },
+    {
+      "section": "Predictive Repository Analytics",
+      "asset": "docs/assets/dashboards/29-predictive-repository-analytics-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Predictive Repository Analytics dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "ea646794b6f45eb150cd4b362013f654d5b00fff77619f9351900a6ed552c415"
+    },
+    {
+      "section": "Maintainability and Technical Debt",
+      "asset": "docs/assets/dashboards/30-maintainability-and-technical-debt-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Maintainability and Technical Debt dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "27b5e19bc95d8252e0349b5c9b9bfaa720253bc7101b169e489cb65845dda6d4"
+    },
+    {
+      "section": "Software Delivery Performance",
+      "asset": "docs/assets/dashboards/31-software-delivery-performance-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Software Delivery Performance dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "6707aa3280d238824dde1cc660f6e1d283aa70e9b1e8dec45395b7f888c7cc7e"
+    },
+    {
+      "section": "CI Performance and Reliability",
+      "asset": "docs/assets/dashboards/32-ci-performance-and-reliability-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "CI Performance and Reliability dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "1932c38bdfff39b5f60b3f461a1a4c195f9d8e86e1f10b20f9542189363536a7"
+    },
+    {
+      "section": "Dependency Health",
+      "asset": "docs/assets/dashboards/33-dependency-health-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Dependency Health dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "e41cb1903a1dec6037dfe29a9bb09defd99dfa89867eb08a9056d8e5c3f3b1f4"
+    },
+    {
+      "section": "Test Quality and Coverage",
+      "asset": "docs/assets/dashboards/34-test-quality-and-coverage-dark.png",
+      "theme": "dark",
+      "dimensions": {
+        "width": 1800,
+        "height": 1100
+      },
+      "alt_text": "Test Quality and Coverage dashboard (dark theme), CCDSIAA scope",
+      "filter_scope": "CCDSIAA repositories; human contributors only; 2024-10-30 through 2026-11-29",
+      "validation_status": "validated",
+      "sha256": "ad5b832f3cb66343f09627f0f8c45c7c5c04f24330bb699f8b97506dfc47b4de"
+    }
+  ]
+}
