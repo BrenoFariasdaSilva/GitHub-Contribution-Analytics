@@ -14,6 +14,7 @@ from urllib.parse import urlencode, urlsplit
 
 import pandas as pd
 
+from contribution_analytics.api_scheduler import APIScheduler
 from contribution_analytics.calendar_dates import calendar_mask
 from contribution_analytics.gh_executable import gh_executable
 from contribution_analytics.git import run_git
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+\Z")
 HTTP: GitHubHTTP | None = None
+SCHEDULER = APIScheduler(4)
 KINDS = ("issues", "pulls")
 COLUMNS = ["repo", "number", "author", "is_bot", "state", "created_at", "closed_at", "merged_at"]
 
@@ -65,15 +67,25 @@ def resolve_github(item: dict[str, Any], repository: Path) -> str | None:
         return None
 
 
+def configure_scheduler(limit: int) -> None:
+    """Install one request budget before starting repository workers."""
+    global SCHEDULER
+    SCHEDULER = APIScheduler(limit)
+
+
 def gh_run(*args: str) -> subprocess.CompletedProcess[str]:
     """Execute gh without prompts, debug traces, shell interpolation or credential output."""
     env = os.environ.copy()
     env.pop("GH_DEBUG", None)
     env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
-    return subprocess.run(
-        [gh_executable(ROOT) or "gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-        env=env, check=False, timeout=600,
-    )
+    with SCHEDULER.slot():
+        result = subprocess.run(
+            [gh_executable(ROOT) or "gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=env, check=False, timeout=600,
+        )
+        if result.returncode and ("rate limit" in result.stderr.lower() or "http 429" in result.stderr.lower()):
+            SCHEDULER.defer(60)
+        return result
 
 
 def github_status(enabled: bool = True) -> dict[str, str]:
@@ -89,7 +101,7 @@ def github_status(enabled: bool = True) -> dict[str, str]:
             result = gh_run("auth", "status", "--hostname", "github.com")
         if result.returncode == 0:
             return {"state": "available", "reason": "GitHub CLI authenticated."}
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
         return {"state": "unavailable", "reason": "GitHub CLI authentication check failed."}
     return {"state": "unavailable", "reason": "GitHub authentication unavailable; run make gh-login."}
 
@@ -121,8 +133,8 @@ def open_http(transport: str) -> None:
     try:
         result = gh_run("auth", "token", "--hostname", "github.com")
         if not result.returncode and result.stdout.strip():
-            HTTP = GitHubHTTP(result.stdout.strip())
-    except (OSError, subprocess.SubprocessError):
+            HTTP = GitHubHTTP(result.stdout.strip(), SCHEDULER)
+    except (OSError, subprocess.SubprocessError, RuntimeError):
         pass
     if HTTP is None:
         print("Persistent GitHub HTTP unavailable; using GitHub CLI.", flush=True)
@@ -155,6 +167,10 @@ def graphql(query: str) -> dict:
         if response.returncode:
             raise RuntimeError("GitHub GraphQL request failed")
         payload = json.loads(response.stdout)
+    if isinstance(payload, dict) and any(
+        isinstance(error, dict) and error.get("type") == "RATE_LIMITED" for error in payload.get("errors", [])
+    ):
+        SCHEDULER.defer(60)
     if not isinstance(payload, dict) or payload.get("errors") or not isinstance(payload.get("data"), dict):
         raise ValueError("Incomplete GitHub GraphQL response")
     return payload["data"]

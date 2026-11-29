@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from threading import Lock, local
+from time import sleep
 from urllib.parse import parse_qs, urlsplit
 
 import requests
 
+from contribution_analytics.api_scheduler import APIScheduler
 from contribution_analytics.http_validators import projection, validator_store
 
 HOST = "https://api.github.com/"
@@ -24,9 +26,10 @@ def safe_url(endpoint: str) -> str:
 class GitHubHTTP:
     """Share transport policy while giving each worker its own reusable session."""
 
-    def __init__(self, token: str):
+    def __init__(self, token: str, scheduler: APIScheduler | None = None):
         """Keep authentication in memory only."""
         self.token = token
+        self.scheduler = scheduler or APIScheduler(4)
         self.local = local()
         self.sessions = []
         self.lock = Lock()
@@ -57,15 +60,29 @@ class GitHubHTTP:
         url = safe_url(endpoint)
         if query is not None and url != HOST + "graphql":
             raise ValueError("GraphQL is only supported at the official API endpoint")
-        try:
-            response = self.session().request("POST" if query is not None else "GET", url,
-                                              json={"query": query} if query is not None else None,
-                                              headers=headers, timeout=(10, 60), allow_redirects=False)
-        except requests.RequestException:
-            raise RuntimeError("GitHub HTTP connection failed") from None
-        if response.status_code not in (200, 304):
-            raise RuntimeError(f"GitHub API unavailable (HTTP {response.status_code})")
-        return response
+        for attempt in range(2):
+            try:
+                with self.scheduler.slot():
+                    response = self.session().request("POST" if query is not None else "GET", url,
+                                                      json={"query": query} if query is not None else None,
+                                                      headers=headers, timeout=(10, 60), allow_redirects=False)
+                    limited = self.scheduler.observe(response.status_code, response.headers,
+                                                     response.text if response.status_code == 403 else "")
+            except requests.RequestException:
+                if attempt == 0:
+                    sleep(1)
+                    continue
+                raise RuntimeError("GitHub HTTP connection failed") from None
+            if response.status_code in (200, 304):
+                return response
+            code = response.status_code
+            response.close()
+            if attempt == 0 and (limited or code in (502, 503, 504)):
+                if not limited:
+                    sleep(1)
+                continue
+            raise RuntimeError(f"GitHub API unavailable (HTTP {code})")
+        raise RuntimeError("GitHub HTTP retry exhausted")
 
     def rest(self, endpoint: str):
         """Validate each REST representation independently; never trust only page one."""

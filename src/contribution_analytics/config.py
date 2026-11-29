@@ -157,4 +157,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
         raise ValueError("github_incremental_enabled must be a YAML boolean")
     if type(config.setdefault("github_conditional_requests", False)) is not bool:
         raise ValueError("github_conditional_requests must be a YAML boolean")
+    concurrency = config.setdefault("github_global_max_concurrency", 4)
+    if type(concurrency) is not int or not 1 <= concurrency <= 4:
+        raise ValueError("github_global_max_concurrency must be an integer from 1 to 4")
     return config

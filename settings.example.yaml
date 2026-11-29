@@ -68,3 +68,5 @@ github_full_reconcile_hours: 168
 github_incremental_enabled: false
 # Revalidate compatible REST pages using ETag/Last-Modified.
 github_conditional_requests: false
+# Global limit across all repository workers and API transports.
+github_global_max_concurrency: 4

@@ -28,6 +28,7 @@ from contribution_analytics.github import (
     close_http,
     collect_github,
     configure_http_cache,
+    configure_scheduler,
     github_cache_scope,
     github_status,
     open_http,
@@ -81,6 +82,7 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     if not git_available():
         raise RuntimeError("Git executable missing; install Git or run make ensure-git")
     commits, files, loc, metadata = [], [], [], []
+    configure_scheduler(config["github_global_max_concurrency"])
     with timed_stage(partial(print, flush=True), "GitHub authentication check"):
         status = github_status(config["github_enabled"])
     print(f"GitHub: {status['reason']}", flush=True)
