@@ -20,3 +20,8 @@ def test_engineering_knowledge_risk_page():
 def test_contributor_lifecycle_page():
     """Verify contributor lifecycle page."""
     assert 'Contributor Lifecycle' in DASHBOARDS
+
+
+def test_pull_request_efficiency_page():
+    """Verify pull request efficiency page."""
+    assert 'Pull Request Efficiency' in DASHBOARDS

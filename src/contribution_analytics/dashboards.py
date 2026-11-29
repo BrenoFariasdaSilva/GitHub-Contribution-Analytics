@@ -34,4 +34,16 @@ DASHBOARDS: dict[str, Dashboard] = {
             'engineering_seasonality',
         ),
     ),
+    'Pull Request Efficiency': Dashboard(
+        'Uses merged-PR snapshots and submitted reviews. Missing review or size observations are not '
+        'zeros; associations do not imply causation. Open and unmerged PRs are excluded from the paired '
+        'metrics. ',
+        (
+            'pr_lifecycle',
+            'pr_review_lifecycle',
+            'pr_size_merge_latency',
+            'pr_size_review_latency',
+            'reviewer_concentration',
+        ),
+    ),
 }
