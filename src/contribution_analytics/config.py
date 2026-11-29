@@ -143,4 +143,6 @@ def load_config(path: str | Path) -> dict[str, Any]:
     hours = config.setdefault("github_pr_cache_hours", 0)
     if type(hours) is not int or not 0 <= hours <= 720:
         raise ValueError("github_pr_cache_hours must be an integer from 0 to 720")
+    if config.setdefault("github_transport", "cli") not in ("cli", "http", "auto"):
+        raise ValueError("github_transport must be cli, http or auto")
     return config

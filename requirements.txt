@@ -5,3 +5,4 @@ PyYAML>=6.0,<7
 pytest>=8.0,<9
 ruff>=0.8,<1
 kaleido>=1,<2
+requests>=2.27,<3

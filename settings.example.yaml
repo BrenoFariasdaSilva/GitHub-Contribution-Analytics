@@ -56,3 +56,6 @@ github_workers: 1
 # Optional bounded-freshness reuse of merged PR details/reviews, 0 = fetch every time.
 # Even merged reviews can change; fresh PR updated_at invalidates reuse, and TTL bounds other changes.
 github_pr_cache_hours: 0
+
+# Optional persistent HTTPS sessions authenticated via gh.
+github_transport: cli

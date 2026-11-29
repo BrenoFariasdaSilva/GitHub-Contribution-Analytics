@@ -17,10 +17,12 @@ import pandas as pd
 from contribution_analytics.calendar_dates import calendar_mask
 from contribution_analytics.gh_executable import gh_executable
 from contribution_analytics.git import run_git
+from contribution_analytics.http_client import GitHubHTTP
 
 ROOT = Path(__file__).resolve().parents[2]
 
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+\Z")
+HTTP: GitHubHTTP | None = None
 KINDS = ("issues", "pulls")
 COLUMNS = ["repo", "number", "author", "is_bot", "state", "created_at", "closed_at", "merged_at"]
 
@@ -104,8 +106,47 @@ def github_cache_scope() -> str | None:
         return None
 
 
+def open_http(transport: str) -> None:
+    """Resolve credentials once from gh, with an explicit CLI fallback if unavailable."""
+    global HTTP
+    close_http()
+    if transport == "cli":
+        return
+    try:
+        result = gh_run("auth", "token", "--hostname", "github.com")
+        if not result.returncode and result.stdout.strip():
+            HTTP = GitHubHTTP(result.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if HTTP is None:
+        print("Persistent GitHub HTTP unavailable; using GitHub CLI.", flush=True)
+
+
+def close_http() -> None:
+    """Dispose credentials and persistent sessions after the collection run."""
+    global HTTP
+    if HTTP is not None:
+        HTTP.close()
+        HTTP = None
+
+
+def api_object(endpoint: str) -> dict:
+    """Fetch a REST object through the selected transport."""
+    if HTTP is not None:
+        return HTTP.object(endpoint)
+    result = gh_run("api", "--hostname", "github.com", "--method", "GET", endpoint)
+    if result.returncode:
+        raise RuntimeError("GitHub detail unavailable")
+    obj = json.loads(result.stdout)
+    if not isinstance(obj, dict):
+        raise ValueError("Expected GitHub object")
+    return obj
+
+
 def api_pages(endpoint: str, *, jq: str | None = None) -> list[dict[str, Any]]:
     """Fetch every REST page; reject errors and malformed or truncated responses in full."""
+    if HTTP is not None:
+        return HTTP.pages(endpoint, jq)
     options = ["--jq", jq] if jq else []
     result = gh_run("api", "--hostname", "github.com", "--method", "GET", "--paginate", *options, endpoint)
     if result.returncode:

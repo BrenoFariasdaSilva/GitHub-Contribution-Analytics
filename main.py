@@ -24,7 +24,7 @@ from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import enrich_github
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import analyze_repo, current_loc, load_data, save_data
-from contribution_analytics.github import collect_github, github_cache_scope, github_status
+from contribution_analytics.github import close_http, collect_github, github_cache_scope, github_status, open_http
 from contribution_analytics.metrics import export_all
 from contribution_analytics.ownership import collect_ownership
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
@@ -57,6 +57,14 @@ def timed_stage(progress, label: str):
 
 
 def analyze(args: argparse.Namespace) -> None:
+    """Ensure persistent API connections are closed even after interruption."""
+    try:
+        analyze_repositories(args)
+    finally:
+        close_http()
+
+
+def analyze_repositories(args: argparse.Namespace) -> None:
     """Analyze configured repositories and save a local cache."""
     config = settings(args)
     repositories = config["repositories"]
@@ -69,6 +77,8 @@ def analyze(args: argparse.Namespace) -> None:
     with timed_stage(partial(print, flush=True), "GitHub authentication check"):
         status = github_status(config["github_enabled"])
     print(f"GitHub: {status['reason']}", flush=True)
+    if status["state"] == "available":
+        open_http(config["github_transport"])
     auth_scope = None
     if config["github_deep_enabled"] and config["github_pr_cache_hours"] and status["state"] == "available":
         with timed_stage(partial(print, flush=True), "GitHub PR cache authentication scope"):

@@ -1,7 +1,6 @@
 """Optional GitHub enrichment and descriptive PR/rework associations."""
 from __future__ import annotations
 
-import json
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -10,23 +9,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from contribution_analytics.github import api_pages, gh_run, timestamp
+from contribution_analytics.github import api_object, api_pages, timestamp
 from contribution_analytics.pr_cache import PullCache
 from contribution_analytics.rework import epoch_bounds
 
 PR_COLUMNS = ["repo", "number", "merge_sha", "created_at", "merged_at", "additions", "deletions",
               "first_review_hours", "review_span_hours", "change_requests", "review_state", "detail_collected_at"]
-
-
-def api_object(endpoint: str) -> dict:
-    """Fetch one read-only object without exposing API stderr."""
-    result = gh_run("api", "--hostname", "github.com", "--method", "GET", endpoint)
-    if result.returncode:
-        raise RuntimeError("GitHub detail unavailable")
-    obj = json.loads(result.stdout)
-    if not isinstance(obj, dict):
-        raise ValueError("Expected GitHub object")
-    return obj
 
 
 API_ERRORS = (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.TimeoutExpired)
