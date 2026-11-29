@@ -303,7 +303,73 @@ def changed_pulls(identity: str, lower: datetime) -> list[dict]:
     return HTTP.pages(endpoint, stop=stop)
 
 
-def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncCache) -> dict:
+def graphql_population(identity: str, kind: str) -> list[dict]:
+    """Traverse the entire GraphQL connection, rejecting ambiguous or incomplete REST equivalents."""
+    if not valid_repository(identity) or kind not in KINDS:
+        raise ValueError("Invalid GraphQL population")
+    owner, name = identity.split("/")
+    connection = "issues" if kind == "issues" else "pullRequests"
+    extra = ("labels(first: 100) { totalCount pageInfo { hasNextPage } nodes { name } }"
+             if kind == "issues" else "mergedAt")
+    fields = "fullDatabaseId number state createdAt closedAt updatedAt author { login __typename } " + extra
+    page_size = 50 if kind == "issues" else 100
+    states = "OPEN, CLOSED" if kind == "issues" else "OPEN, CLOSED, MERGED"
+    cursor, seen, cursors, records, expected = None, set(), set(), [], None
+    while True:
+        after = ", after: " + json.dumps(cursor) if cursor else ""
+        query = (f"query Population {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) "
+                 f"{{ {connection}(first: {page_size}{after}, states: [{states}], "
+                 "orderBy: {field: CREATED_AT, direction: ASC}) "
+                 f"{{ totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {fields} }} }} }} }}")
+        page = graphql(query)["repository"][connection]
+        total = page["totalCount"]
+        if type(total) is not int or total < 0 or (expected is not None and total != expected):
+            raise ValueError("Changing GraphQL population")
+        expected = total
+        for node in page["nodes"]:
+            actor = node["author"]
+            if (not actor or actor["__typename"] not in {"User", "Bot"}
+                    or not isinstance(actor.get("login"), str) or not actor["login"]):
+                raise ValueError("Ambiguous GraphQL actor; use REST")
+            identifier = node["fullDatabaseId"]
+            if isinstance(identifier, str) and re.fullmatch(r"[0-9]+", identifier):
+                identifier = int(identifier)
+            if type(identifier) is not int or identifier <= 0 or identifier in seen:
+                raise ValueError("Incomplete GraphQL identities")
+            seen.add(identifier)
+            state = node["state"]
+            if state not in {"OPEN", "CLOSED", "MERGED"} or (kind == "issues" and state == "MERGED"):
+                raise ValueError("Invalid GraphQL state")
+            row = {"id": identifier, "number": node["number"], "state": "open" if state == "OPEN" else "closed",
+                   "created_at": node["createdAt"], "updated_at": node["updatedAt"],
+                   "closed_at": node["closedAt"], "user": {"login": actor["login"], "type": actor["__typename"]}}
+            if kind == "issues":
+                labels = node["labels"]
+                if (labels["pageInfo"]["hasNextPage"] or len(labels["nodes"]) != labels["totalCount"]
+                        or not all(isinstance(label.get("name"), str) for label in labels["nodes"])):
+                    raise ValueError("Incomplete GraphQL labels")
+                row["labels"] = labels["nodes"]
+            else:
+                row["merged_at"] = node["mergedAt"]
+                if (state == "MERGED") != bool(row["merged_at"]):
+                    raise ValueError("Invalid GraphQL merge state")
+            records.append(row)
+        info = page["pageInfo"]
+        if not info["hasNextPage"]:
+            break
+        next_cursor = info["endCursor"]
+        if (not isinstance(next_cursor, str) or not next_cursor or next_cursor in cursors
+                or not page["nodes"] or len(records) >= total):
+            raise ValueError("Invalid GraphQL cursor")
+        cursors.add(next_cursor)
+        cursor = next_cursor
+    if len(records) != expected or len({row["number"] for row in records}) != expected:
+        raise ValueError("Incomplete GraphQL population")
+    return records
+
+
+def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncCache, *,
+                     optimized: bool = False) -> dict:
     """Reconcile complete populations periodically and merge bounded update windows between them."""
     previous = cache.previous()
     if previous is not None and valid_sync_rows(previous["records"]):
@@ -329,17 +395,31 @@ def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncC
                     "reconciled periodically.", "records": records, "full_reconciled_at": previous["full_at"]}
         except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
             pass  # Retry authoritatively rather than returning an incomplete update.
-    rows = api_pages(f"repos/{identity}/{kind}?state=all&per_page=100")
-    records = normalize_records(rows, kind, patterns)
+    records = None
+    source = "REST"
+    if optimized:
+        try:
+            records = normalize_records(graphql_population(identity, kind), kind, patterns)
+            if not valid_sync_rows(records):
+                records = None
+            else:
+                source = "GraphQL"
+        except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    if records is None:
+        rows = api_pages(f"repos/{identity}/{kind}?state=all&per_page=100")
+        records = normalize_records(rows, kind, patterns)
     if valid_sync_rows(records):
         cache.save(records, None)
-    return {"state": "available", "reason": "Complete API snapshot.", "records": records,
+    reason = "Complete GraphQL API snapshot." if source == "GraphQL" else "Complete API snapshot."
+    return {"state": "available", "reason": reason, "records": records,
             "full_reconciled_at": cache.now.isoformat()}
 
 
 def collect_github(
     item: dict[str, Any], repository: Path, config: dict[str, Any], status: dict[str, str],
-    *, database: Path | None = None, cache_key: str = "", auth_scope: str | None = None, fresh: bool = False
+    *, database: Path | None = None, cache_key: str = "", auth_scope: str | None = None, fresh: bool = False,
+    optimized: bool = False
 ) -> dict[str, Any]:
     """Collect issues and PRs independently, keeping unavailable distinct from empty."""
     identity = resolve_github(item, repository) if status["state"] == "available" else None
@@ -357,7 +437,7 @@ def collect_github(
                                   config.get("github_full_reconcile_hours", 168),
                                   enabled=config.get("github_incremental_enabled", False), fresh=fresh,
                                   policy=["bug-label-v1", patterns])
-                snapshot[kind] = synchronize_kind(identity, kind, patterns, cache)
+                snapshot[kind] = synchronize_kind(identity, kind, patterns, cache, optimized=optimized)
             except RuntimeError as error:
                 snapshot[kind] = {"state": "unavailable", "reason": str(error), "records": []}
             except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):

@@ -156,3 +156,17 @@ def test_adaptive_scheduler_never_exceeds_ceiling():
     for _ in range(40):
         scheduler.observe(200, {})
     assert scheduler.capacity == scheduler.limit == 4
+
+
+def test_graphql_population_preserves_rest_fields(monkeypatch):
+    """Complete GraphQL issue data normalizes with the same bug and author semantics."""
+    from contribution_analytics import github
+
+    stamp = "2025-01-01T00:00:00Z"
+    node = {"fullDatabaseId": "4294967299", "number": 1, "state": "OPEN", "createdAt": stamp, "closedAt": None,
+            "updatedAt": stamp, "author": {"login": "alice", "__typename": "User"},
+            "labels": {"totalCount": 1, "pageInfo": {"hasNextPage": False}, "nodes": [{"name": "Bug"}]}}
+    connection = {"totalCount": 1, "nodes": [node], "pageInfo": {"hasNextPage": False}}
+    monkeypatch.setattr(github, "graphql", lambda _: {"repository": {"issues": connection}})
+    result = github.normalize_records(github.graphql_population("o/r", "issues"), "issues", [])
+    assert result[0]["id"] == 4294967299 and result[0]["bug_label"] and not result[0]["is_bot"]

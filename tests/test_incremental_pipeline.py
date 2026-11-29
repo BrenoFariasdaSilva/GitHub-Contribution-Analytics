@@ -53,7 +53,18 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
         path = url.path
         params = parse_qs(url.query)
         calls.append((path, params, query, headers))
-        if query:
+        if query and "query Population" in query:
+            is_issue = " issues(" in query
+            node = {"fullDatabaseId": "1" if is_issue else "2", "number": 1 if is_issue else 2,
+                    "state": "CLOSED" if is_issue else "MERGED", "createdAt": created,
+                    "closedAt": merged, "updatedAt": merged, "author": {"login": "alice", "__typename": "User"}}
+            if is_issue:
+                node["labels"] = {"totalCount": 1, "pageInfo": {"hasNextPage": False}, "nodes": [{"name": "bug"}]}
+            else:
+                node["mergedAt"] = merged
+            connection = {"totalCount": 1, "nodes": [node], "pageInfo": {"hasNextPage": False}}
+            payload = {"data": {"repository": {"issues" if is_issue else "pullRequests": connection}}}
+        elif query:
             payload = {"data": {"repository": {"p0": {
                 "number": 2, "createdAt": created, "mergedAt": merged, "updatedAt": merged,
                 "additions": 10, "deletions": 2, "mergeCommit": {"oid": head},
@@ -111,7 +122,16 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
     assert any(path.endswith("/reviews") for path, _, _, _ in calls)
     assert not any(query or headers or "since" in params or "created" in params
                    for _, params, query, headers in calls)
-    for result in (warm, fresh):
+    calls.clear()
+    args.optimized = True
+    main.analyze(args)
+    main.export(args)
+    fast = load_data(tmp_path / "data" / "processed")
+    assert sum(bool(query and "query Population" in query) for _, _, query, _ in calls) == 2
+    assert any(query and "query Analytics" in query for _, _, query, _ in calls)
+    assert not any(headers or "since" in params or "created" in params for _, params, _, headers in calls)
+    assert not any(path.endswith("/reviews") or path.endswith("/pulls/2") for path, _, _, _ in calls)
+    for result in (warm, fresh, fast):
         for first, second in zip(cold[:3], result[:3]):
             pd.testing.assert_frame_equal(first, second)
         a, b = cold[3][0], result[3][0]

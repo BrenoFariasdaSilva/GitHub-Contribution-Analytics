@@ -142,7 +142,8 @@ def collect_network(name, item, repository, config, cache_key, status, auth_scop
             meta["github"] = collect_github(github_item, repository, config, status,
                                             database=ROOT / "data" / "cache" / "analytics.sqlite3",
                                             cache_key=cache_key, auth_scope=auth_scope,
-                                            fresh=fresh)
+                                            fresh=fresh,
+                                            optimized=optimized and config["github_graphql_batch_size"] > 0)
         for kind in ("issues", "pulls"):
             result = meta["github"][kind]
             detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]

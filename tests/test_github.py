@@ -248,3 +248,19 @@ def test_parallel_repository_results_match_serial(tmp_path, monkeypatch):
     for expected, actual in zip(serial[:3], parallel[:3]):
         assert expected.equals(actual)
     assert [r["name"] for r in serial[3]] == [r["name"] for r in parallel[3]] == list(repos)
+
+
+def test_optimized_population_retries_rest_on_graphql_error(tmp_path, monkeypatch):
+    """Incomplete GraphQL data falls back to the complete REST population."""
+    from contribution_analytics import github
+    from contribution_analytics.synchronization import SyncCache
+
+    def incomplete(*args):
+        """Simulate an inaccessible or incomplete GraphQL connection."""
+        raise ValueError("missing page")
+
+    monkeypatch.setattr(github, "graphql_population", incomplete)
+    monkeypatch.setattr(github, "api_pages", lambda *_: [])
+    cache = SyncCache(None, "issues", "org/repo", None, 168, enabled=False, fresh=True)
+    result = github.synchronize_kind("org/repo", "issues", [], cache, optimized=True)
+    assert result["state"] == "available" and result["records"] == [] and result["reason"] == "Complete API snapshot."
