@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from contribution_analytics.disk_cache import fingerprint, read_cache, write_cache
+from contribution_analytics.sqlite_cache import SQLiteCache
 
 
 def revision(pr: dict) -> list | None:
@@ -18,12 +19,16 @@ def revision(pr: dict) -> list | None:
 class PullCache:
     """Cache complete observations within a configured age and authenticated identity."""
 
-    def __init__(self, path: Path | None, identity: str, auth_scope: str | None, hours: int, *, fresh=False):
+    def __init__(self, path: Path | None, identity: str, auth_scope: str | None, hours: int, *,
+                 fresh=False, database: Path | None = None):
         """Disable reuse if authentication cannot be bound to the local cache."""
         self.path = path if auth_scope and hours > 0 else None
         self.signature = fingerprint(["pull-details-v1", identity.casefold(), auth_scope])
         self.hours = hours
-        self.saved = read_cache(self.path, self.signature) if not fresh else {}
+        self.store = (SQLiteCache(database, "pull:" + path.stem, self.signature)
+                      if database is not None and self.path is not None else None)
+        existing = self.store.read() if self.store and not fresh else None
+        self.saved = (existing if existing is not None else read_cache(self.path, self.signature)) if not fresh else {}
         self.records: dict = {}
         self.misses: Counter[str] = Counter()
         self.disabled_reason = ("fresh refresh" if fresh else "cache disabled" if not hours else
@@ -68,11 +73,17 @@ class PullCache:
 
     def checkpoint(self) -> bool:
         """Retain unvisited entries during an interrupted refresh, without publishing metrics."""
-        return write_cache(self.path, self.signature, {**self.saved, **self.records})
+        return self.persist({**self.saved, **self.records})
 
     def save(self) -> bool:
         """Prune removed or inaccessible PRs and persist successful current observations."""
-        return write_cache(self.path, self.signature, self.records)
+        return self.persist(self.records)
+
+    def persist(self, records: dict) -> bool:
+        """Migrate compatible legacy observations and retain JSON fallback if SQLite fails."""
+        if self.store and self.store.replace(records):
+            return True
+        return write_cache(self.path, self.signature, records)
 
 
 def complete(row: dict) -> bool:

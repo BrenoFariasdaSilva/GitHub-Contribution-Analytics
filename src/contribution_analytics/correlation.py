@@ -75,7 +75,8 @@ def collect_pr(identity: str, pr: dict) -> dict:
 
 def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
                   progress: Callable[[str], None] | None = None, cache: Path | None = None,
-                  cache_hours: int = 0, auth_scope: str | None = None, fresh: bool = False) -> dict:
+                  cache_hours: int = 0, auth_scope: str | None = None, fresh: bool = False,
+                  database: Path | None = None) -> dict:
     """Collect optional PR details/reviews, issue labels and published releases independently."""
     if not enabled:
         return {"state": "disabled", "pulls": [], "bugs": [], "releases": [], "coverage": []}
@@ -85,7 +86,7 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
     data = {"state": "available", "pulls": [], "bugs": [], "releases": [], "coverage": []}
     merged_prs = [pr for pr in snapshot["pulls"]["records"] if pr["state"] == "merged"]
     expected = len(merged_prs)
-    pr_cache = PullCache(cache, identity, auth_scope, cache_hours, fresh=fresh)
+    pr_cache = PullCache(cache, identity, auth_scope, cache_hours, fresh=fresh, database=database)
     now = datetime.now(timezone.utc)
     results = {}
     pending = []
