@@ -29,6 +29,7 @@ from contribution_analytics.analytics import (
     repository_comparison,
 )
 from contribution_analytics.branding import resolve_branding
+from contribution_analytics.calendar_charts import commit_timing_figure, contribution_calendar
 from contribution_analytics.charts import (
     configure_chart_colors,
     contributor_rank_bar,
@@ -452,22 +453,10 @@ def all_figures(
     calendar_years = localized_timestamps(commits_data, TIMEZONE).dt.year
     calendar_year = int(calendar_years.max())
     calendar_daily = commit_daily(commits_data[calendar_years == calendar_year], TIMEZONE)
-    grid = calendar_daily.assign(
-        day=pd.to_datetime(calendar_daily.date),
-        weekday=lambda x: x.day.dt.weekday,
-        week=lambda x: x.day.dt.isocalendar().week.astype(int),
-    )
     add_figure(
         figures,
         f"{calendar_year} authored commits per day",
-        px.density_heatmap(
-            grid,
-            x="week",
-            y="weekday",
-            z="commits",
-            color_continuous_scale="Greens",
-            hover_data=["date", "additions", "deletions"],
-        ),
+        contribution_calendar(calendar_daily, calendar_year, *dates),
     )
     ranking = commits_data.groupby("contributor", as_index=False).agg(
         commits=("sha", "nunique"),
@@ -512,7 +501,7 @@ def all_figures(
     add_figure(
         figures,
         "Commit weekday-hour heatmap",
-        px.density_heatmap(by_hour, x="hour", y="weekday", z="commits", color_continuous_scale="Blues"),
+        commit_timing_figure(by_hour),
     )
     add_figure(
         figures,
@@ -840,7 +829,7 @@ elif page == "Repository Activity":
     )
     timing = commit_timing(filtered, TIMEZONE)
     chart(
-        px.density_heatmap(timing, x="hour", y="weekday", z="commits", color_continuous_scale="Blues"),
+        commit_timing_figure(timing),
         "Commit timing by weekday and hour",
     )
 elif page == "Contributor Insights":
@@ -1075,20 +1064,8 @@ elif page == "Contributions Calendar":
     calendar_years = localized_timestamps(filtered, TIMEZONE).dt.year
     year = st.selectbox("Year", sorted(calendar_years.unique(), reverse=True))
     daily = commit_daily(filtered[calendar_years == year], TIMEZONE)
-    grid = daily.assign(
-        day=pd.to_datetime(daily.date),
-        weekday=lambda x: x.day.dt.weekday,
-        week=lambda x: x.day.dt.isocalendar().week.astype(int),
-    )
     chart(
-        px.density_heatmap(
-            grid,
-            x="week",
-            y="weekday",
-            z="commits",
-            color_continuous_scale="Greens",
-            hover_data=["date", "additions", "deletions"],
-        ),
+        contribution_calendar(daily, int(year), *dates),
         f"{year} authored commits per day",
     )
     stats = contribution_streaks(daily, year, TIMEZONE)
@@ -1131,7 +1108,7 @@ elif page == "Git Commits":
     by_hour = commit_timing(filtered, TIMEZONE)
     chart(px.pie(by_type, names="commit_type", values="commits"), "Conventional commit types")
     chart(
-        px.density_heatmap(by_hour, x="hour", y="weekday", z="commits", color_continuous_scale="Blues"),
+        commit_timing_figure(by_hour),
         "Commit weekday/hour heatmap",
     )
     monthly = (

@@ -3,6 +3,8 @@
 import pandas as pd
 import plotly.express as px
 
+from contribution_analytics.calendar_charts import seasonality_figure
+
 
 def research_figure(key: str, table: pd.DataFrame):
     """Return a chart for special metric types, or None for generic rendering."""
@@ -30,18 +32,7 @@ def research_figure(key: str, table: pd.DataFrame):
         )
         return px.line(data, x="week", y="lines", color="series", facet_col="repo", facet_col_wrap=3, markers=False)
     if key == "engineering_seasonality":
-        data = table.assign(day=table.weekday.map(dict(enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]))))
-        return px.density_heatmap(
-            data,
-            x="hour",
-            y="day",
-            z="commits",
-            histfunc="sum",
-            facet_col="repo",
-            facet_col_wrap=3,
-            nbinsx=24,
-            category_orders={"day": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]},
-        )
+        return seasonality_figure(table)
     if key == "contributor_lifecycle":
         return px.line(
             table,
