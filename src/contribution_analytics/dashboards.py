@@ -46,4 +46,14 @@ DASHBOARDS: dict[str, Dashboard] = {
             'reviewer_concentration',
         ),
     ),
+    'Predictive Repository Analytics': Dashboard(
+        'Backlog extrapolation uses latest closure observations, not full reopen history. Control '
+        'limits are trailing descriptive signals, not calibrated probabilities or causal forecasts. ',
+        (
+            'backlog_forecast',
+            'process_control',
+            'churn_anomalies',
+            'kaplan_meier',
+        ),
+    ),
 }

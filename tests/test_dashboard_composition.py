@@ -25,3 +25,8 @@ def test_contributor_lifecycle_page():
 def test_pull_request_efficiency_page():
     """Verify pull request efficiency page."""
     assert 'Pull Request Efficiency' in DASHBOARDS
+
+
+def test_predictive_repository_analytics_page():
+    """Verify predictive repository analytics page."""
+    assert 'Predictive Repository Analytics' in DASHBOARDS
