@@ -18,7 +18,8 @@ HOST = "https://api.github.com/"
 
 def safe_url(endpoint: str) -> str:
     """Accept only HTTPS GitHub API destinations, including pagination links."""
-    url = endpoint if endpoint.startswith("https://") else HOST + endpoint.lstrip("/")
+    incoming = urlsplit(endpoint)
+    url = endpoint if incoming.scheme or incoming.netloc else HOST + endpoint.lstrip("/")
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.netloc != "api.github.com" or parsed.fragment:
         raise ValueError("Invalid GitHub API destination")

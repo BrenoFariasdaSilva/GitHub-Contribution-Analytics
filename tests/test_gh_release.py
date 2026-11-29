@@ -98,3 +98,25 @@ def test_release_install_is_atomic_and_checks_version(tmp_path, monkeypatch):
     monkeypatch.setattr(gh_release.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0))
     gh_release.install_release(destination)
     assert destination.read_bytes() == payload
+
+
+@pytest.mark.parametrize("url", ["http://github.com/a", "file:///tmp/a", "https://user:pass@github.com/a"])
+def test_download_rejects_unsafe_destination(url, monkeypatch):
+    """Reject unsafe input before constructing an opener or making a request."""
+    monkeypatch.setattr(gh_release, "build_opener", lambda *_: pytest.fail("Unexpected network access"))
+    with pytest.raises(RuntimeError, match="HTTPS"):
+        gh_release.fetch_bytes(url, 1024)
+    with pytest.raises(RuntimeError, match="HTTPS"):
+        gh_release.HTTPSRedirectHandler().redirect_request(None, None, 302, "", {}, url)
+
+
+def test_download_enforces_response_limit(monkeypatch):
+    """Bound downloaded bytes even if an HTTPS server returns too much data."""
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    response = SimpleNamespace(geturl=lambda: "https://github.com/a", read=lambda size: b"x" * size)
+    opener = SimpleNamespace(open=lambda *a, **kw: nullcontext(response))
+    monkeypatch.setattr(gh_release, "build_opener", lambda *_: opener)
+    with pytest.raises(RuntimeError, match="size limit"):
+        gh_release.fetch_bytes("https://github.com/a", 10)

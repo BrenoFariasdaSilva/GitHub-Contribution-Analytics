@@ -47,8 +47,9 @@ class BlobReader:
                 stderr=subprocess.DEVNULL,
             )
         process = self.process
-        assert process.stdin is not None and process.stdout is not None
         try:
+            if process.stdin is None or process.stdout is None:
+                raise OSError("Git blob process pipes were not created")
             process.stdin.write(oid.encode("ascii") + b"\n")
             process.stdin.flush()
             header = process.stdout.readline().split()

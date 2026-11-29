@@ -13,7 +13,8 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_ARCHIVE = 128 * 1024 * 1024
 
@@ -42,12 +43,29 @@ def release_asset(system: str, machine: str, version: str) -> str:
     return f"gh_{version}_{target[0]}_{arch}.{target[1]}"
 
 
+def require_https(url: str) -> None:
+    """Reject non-HTTPS destinations and embedded credentials before opening a URL."""
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise RuntimeError("GitHub CLI downloads require HTTPS without embedded credentials")
+
+
+class HTTPSRedirectHandler(HTTPRedirectHandler):
+    """Reject insecure redirects before urllib sends a follow-up request."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Validate the redirect destination, then delegate normal redirect handling."""
+        require_https(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch_bytes(url: str, limit: int) -> bytes:
     """Download over HTTPS with a bounded response size and no account credentials."""
-    request = Request(url, headers={"User-Agent": "GitHub-Contribution-Analytics/setup"})
-    with urlopen(request, timeout=60) as response:
-        if not response.geturl().startswith("https://"):
-            raise RuntimeError("GitHub CLI download was redirected outside HTTPS")
+    require_https(url)
+    request = Request(url, headers={"User-Agent": "GitHub-Contribution-Analytics/setup"})  # noqa: S310
+    opener = build_opener(HTTPSRedirectHandler())
+    with opener.open(request, timeout=60) as response:
+        require_https(response.geturl())
         content = response.read(limit + 1)
     if len(content) > limit:
         raise RuntimeError("GitHub CLI download exceeded its size limit")

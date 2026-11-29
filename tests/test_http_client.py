@@ -66,3 +66,10 @@ def test_parallel_workflow_duplicate_falls_back(monkeypatch):
     expected = [{"id": 1}, {"id": 2}]
     monkeypatch.setattr(client, "pages", lambda *a: expected)
     assert client.workflow_pages("repos/o/r/actions/runs?per_page=1") == expected
+
+
+@pytest.mark.parametrize("url", ["http://api.github.com/a", "file:///etc/passwd", "//example.com/a"])
+def test_reject_unsafe_api_destinations(url):
+    """Do not reinterpret non-HTTPS absolute URLs as relative API endpoints."""
+    with pytest.raises(ValueError, match="destination"):
+        safe_url(url)

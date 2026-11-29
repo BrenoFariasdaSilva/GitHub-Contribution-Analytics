@@ -162,7 +162,8 @@ def launch_dashboard(python: str, started: float) -> None:
         errors="replace",
         bufsize=1,
     ) as process:
-        assert process.stdout is not None
+        if process.stdout is None:
+            raise RuntimeError("Streamlit output pipe was not created")
         announced = False
         try:
             for line in process.stdout:
