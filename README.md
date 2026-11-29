@@ -8,13 +8,13 @@
   
 ---
 
-[Live Demo](https://brenofariasdasilva.github.io/GitHub-Contribution-Analytics/)
-
 GitHub Contribution Analytics is a local-first Streamlit dashboard for exploring contribution activity, source-code evolution, and Git history across configured repositories. User-supplied local repositories are read-only. URL-based repositories are cloned into a managed cache that the application refreshes; it never pushes or rewrites remote history.
 
 Explore repository activity, contributor patterns, code churn and survival, file coupling, code ownership, pull requests, issues, GitHub Actions and Python code quality. Organize repositories into project tabs, compare their evolution and export the results as CSV, JSON, HTML, PNG or ZIP files.
 
 [Dashboard Gallery](dashboards.md) — browse authentic screenshots of every dashboard section, captured from the running application.
+
+[Live Demo](https://brenofariasdasilva.github.io/GitHub-Contribution-Analytics/)
 
 ---
 
