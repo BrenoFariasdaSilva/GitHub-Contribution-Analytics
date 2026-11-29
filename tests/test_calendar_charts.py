@@ -56,7 +56,8 @@ def test_calendar_github_palette_and_compact_geometry():
         assert trace.xgap == trace.ygap == 3
         assert fig.layout.yaxis.scaleanchor == "x" and fig.layout.yaxis.scaleratio == 1
         assert fig.layout.xaxis.side == "top"
-        assert list(fig.layout.xaxis.ticktext) == "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+        months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        assert list(fig.layout.xaxis.ticktext) == months
         assert fig.layout.height < 300
         assert sum(value is not None for row in trace.z for value in row) == 366
         assert sum(value or 0 for row in trace.z for value in row) == 6
