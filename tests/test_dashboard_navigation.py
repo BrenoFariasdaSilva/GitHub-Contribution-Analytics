@@ -110,6 +110,7 @@ def build_dashboard_fixture(tmp_path: Path, monkeypatch) -> Path:
                     "Empty files": {"repositories": {"empty": repositories["empty"]}},
                 },
                 "timezone": "UTC",
+                "github_contributor_logins": {"Ada": ["ada"], "Grace": ["grace"]},
                 "github_enabled": True,
                 "github_deep_enabled": True,
                 "github_actions_enabled": True,
@@ -303,3 +304,36 @@ def test_section_png_zip_matches_rendered_charts_and_invalidates_on_navigation(d
     app.sidebar.radio(key="page_selector").set_value("Overview").run()
     assert not any("Download current section PNG" in str(item.proto) for item in app.get("download_button"))
     check_page(app, "Overview")
+
+
+
+def test_contributor_profile_changes_identity_and_preserves_scope(dashboard_project):
+    """Switch contributor and GitHub account selectors in a real Streamlit session."""
+    testing = pytest.importorskip("streamlit.testing.v1")
+    app = testing.AppTest.from_file(str(dashboard_project / "app.py"), default_timeout=60)
+    app.query_params.update(tab="CCDSIAA", page="Contributors")
+    app.run()
+    check_page(app, "Contributors")
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert [metrics[label] for label in ("Commits", "Code review", "Issues", "Pull requests")] == ["2", "0", "2", "2"]
+    profile = next(widget for widget in app.selectbox if widget.label == "Contributor profile")
+    profile.set_value("Grace").run()
+    check_page(app, "Contributors")
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert [metrics[label] for label in ("Commits", "Code review", "Issues", "Pull requests")] == ["2", "2", "0", "0"]
+    chart_titles = [go.Figure(json.loads(element.proto.spec)).layout.title.text for element in app.get("plotly_chart")]
+    assert "Activity overview — Grace" in chart_titles and "Activity overview — Ada" not in chart_titles
+    accounts = next(widget for widget in app.multiselect if widget.label == "Linked GitHub accounts")
+    assert accounts.value == ["grace"]
+    accounts.set_value([]).run()
+    check_page(app, "Contributors")
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["Commits"] == "2" and metrics["Code review"] == "N/A"
+    # GitHub-only activity can still be shown even when local commits are not linked.
+    profile = next(widget for widget in app.selectbox if widget.label == "Contributor profile")
+    profile.set_value(None).run()
+    accounts = next(widget for widget in app.multiselect if widget.label == "Linked GitHub accounts")
+    accounts.set_value(["ada"]).run()
+    check_page(app, "Contributors")
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["Commits"] == "N/A" and metrics["Issues"] == "2"

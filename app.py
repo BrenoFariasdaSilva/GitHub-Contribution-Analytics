@@ -43,6 +43,14 @@ from contribution_analytics.charts import (
 from contribution_analytics.churn import churn_by_repository, churn_by_type, churn_metrics, concentration
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
+from contribution_analytics.contributor_activity import (
+    activity_sources,
+    available_logins,
+    contributor_activity,
+    is_bot_login,
+    noreply_logins,
+)
+from contribution_analytics.contributor_activity_chart import activity_overview_figure
 from contribution_analytics.correlation import pr_correlations, spearman_size_rework
 from contribution_analytics.dashboards import DASHBOARDS
 from contribution_analytics.disk_cache import fingerprint
@@ -763,6 +771,7 @@ if not selected_repos and page not in {
 
 if filtered.empty and page not in {
     "Overview",
+    "Contributors",
     "Pull Requests",
     "Issues",
     "Configuration / Data Sources",
@@ -806,6 +815,84 @@ def cached_comparison(
 def cached_project_overlap(version, tabs, start, end, humans, timezone, _frames):
     """Reuse independent cross-project scope and immutable dataset generation."""
     return project_overlap(tabs, *_frames, start, end, humans, timezone)
+
+
+def render_contributor_profile() -> None:
+    """Render a single identity's calendar and four-axis activity from the selected cached scope."""
+    st.subheader("Contributor activity profile")
+    history = filter_commits(
+        commits, selected_repos, selected_people or None, humans_only=human_only, timezone=TIMEZONE
+    )
+    names = sorted(history.contributor.dropna().unique(), key=str.casefold)
+    ctx = MetricContext(
+        filtered, filtered_files, filtered_loc, metadata, selected_repos, CONFIG, *dates, human_only, history=history
+    )
+    sources = activity_sources(ctx)
+    scope = fingerprint([active_tab, selected_repos, selected_people, human_only, names])
+    person = st.selectbox(
+        "Contributor profile", [*names, None],
+        format_func=lambda name: name if name is not None else "GitHub-only account (no linked Git author)",
+        key=filter_key(f"profile-person-{scope}"),
+    )
+    configured = CONFIG.get("github_contributor_logins", {})
+    defaults = sorted({login.casefold() for login in configured.get(person, noreply_logins(history, person))})
+    if human_only:
+        defaults = [login for login in defaults if not is_bot_login(login, CONFIG["bot_patterns"])]
+    accounts = sorted(set(available_logins(sources)) | set(defaults))
+    logins = st.multiselect(
+        "Linked GitHub accounts", accounts, default=defaults,
+        key=filter_key(f"profile-logins-{fingerprint([scope, person, accounts, defaults])}"),
+        help="Confirm the login(s) belonging to this Git contributor. No name-based matching is performed.",
+    )
+    if person is not None and not logins:
+        st.info("Select the contributor's GitHub account to include issues, pull requests and code reviews.")
+    st.caption(
+        "Account links come from settings, GitHub noreply email suggestions or your selection. "
+        "Confirm suggested links; Git author names alone do not verify GitHub identity."
+    )
+    year = st.selectbox(
+        "Activity year", list(range(dates[1].year, dates[0].year - 1, -1)),
+        key=filter_key(f"profile-year-{fingerprint([scope, dates[0].year, dates[1].year])}"),
+    )
+    start, end = max(dates[0], pd.Timestamp(year=year, month=1, day=1).date()), min(
+        dates[1], pd.Timestamp(year=year, month=12, day=31).date()
+    )
+    activity = contributor_activity(ctx, person, logins, sources, start, end)
+    rows = list(activity.itertuples(index=False))
+    for column, row in zip(st.columns(len(rows)), rows, strict=True):
+        value = "N/A" if pd.isna(row.count) else f"{row.count:,}"
+        if row.coverage == "partial" and pd.notna(row.count):
+            value = "≥" + value
+        column.metric(row.activity, value)
+    profile_label = person or ", ".join(logins) or "Unlinked"
+    if pd.notna(rows[0].count):
+        selected = filter_commits(history, contributors=[person], start=start, end=end, timezone=TIMEZONE)
+        daily = commit_daily(selected, TIMEZONE)
+        chart(
+            contribution_calendar(daily, year, start, end, theme=plotly_theme()),
+            f"{year} authored commits — {profile_label}",
+        )
+    details, overview = st.columns([1, 2])
+    with details:
+        st.markdown("**Activity breakdown**")
+        st.dataframe(activity, hide_index=True, width="stretch")
+    with overview:
+        if activity["count"].notna().any():
+            chart(activity_overview_figure(activity, plotly_theme()), f"Activity overview — {profile_label}")
+        else:
+            st.info("No linked activity sources are available in the selected scope.")
+    st.caption(
+        "Percentages are shares of observed activity, not official GitHub contribution totals. "
+        "Commits are distinct Git SHAs; issues and pull requests count creations, not closures. "
+        "Code review counts distinct merged PRs reviewed before merge, excluding self-review, dated by merge. "
+        "Open/unmerged PR reviews and individual review submission dates are not collected. "
+        "N/A means missing/unlinked; * and ≥ indicate partial coverage."
+    )
+    profile_export = activity.assign(contributor=person, github_accounts=", ".join(logins), start=start, end=end)
+    st.download_button(
+        "Download contributor activity CSV", profile_export.to_csv(index=False),
+        f"{download_slug}-contributor-activity-{year}.csv", key=filter_key(f"profile-csv-{scope}"),
+    )
 
 
 if page == "Overview":
@@ -1107,36 +1194,40 @@ elif page == "Contributions Calendar":
         column.metric(label, value)
     st.caption(f'Most active day: {stats["most_active_day"] or "Unavailable"} · Timezone: {TIMEZONE}')
 elif page == "Contributors":
-    ranking = contributor_ranking(filtered).merge(
-        filtered.groupby("contributor", as_index=False).agg(
-            additions=("additions", "sum"),
-            deletions=("deletions", "sum"),
-            files=("files_changed", "sum"),
-            active_days=("author_date", lambda x: active_day_count(x, TIMEZONE)),
-        ),
-        on="contributor",
-        how="left",
-    )
-    chart(
-        contributor_rank_bar(ranking, "active_days"),
-        "Commit ranking",
-    )
-    chart(
-        px.pie(ranking, names="contributor", values="commits", custom_data=["commits", "share_percent"]),
-        "Contributor share of commits",
-    )
-    activity = (
-        filtered.assign(month=period_strings(filtered.author_date, "M"))
-        .groupby(["month", "contributor"], as_index=False)
-        .agg(commits=("sha", "nunique"))
-    )
-    chart(px.area(activity, x="month", y="commits", color="contributor"), "Contributor activity over time")
-    languages = filtered_files.groupby(["contributor", "language"], as_index=False).agg(changes=("sha", "nunique"))
-    chart(
-        px.bar(languages, x="contributor", y="changes", color="language", barmode="stack"),
-        "Contributor language specialization",
-    )
-    st.dataframe(ranking.sort_values("commits", ascending=False), width="stretch", hide_index=True)
+    render_contributor_profile()
+    if filtered.empty:
+        st.info("No authored commits match the selected filters for contributor comparison.")
+    else:
+        ranking = contributor_ranking(filtered).merge(
+            filtered.groupby("contributor", as_index=False).agg(
+                additions=("additions", "sum"),
+                deletions=("deletions", "sum"),
+                files=("files_changed", "sum"),
+                active_days=("author_date", lambda x: active_day_count(x, TIMEZONE)),
+            ),
+            on="contributor",
+            how="left",
+        )
+        chart(
+            contributor_rank_bar(ranking, "active_days"),
+            "Commit ranking",
+        )
+        chart(
+            px.pie(ranking, names="contributor", values="commits", custom_data=["commits", "share_percent"]),
+            "Contributor share of commits",
+        )
+        activity = (
+            filtered.assign(month=period_strings(filtered.author_date, "M"))
+            .groupby(["month", "contributor"], as_index=False)
+            .agg(commits=("sha", "nunique"))
+        )
+        chart(px.area(activity, x="month", y="commits", color="contributor"), "Contributor activity over time")
+        languages = filtered_files.groupby(["contributor", "language"], as_index=False).agg(changes=("sha", "nunique"))
+        chart(
+            px.bar(languages, x="contributor", y="changes", color="language", barmode="stack"),
+            "Contributor language specialization",
+        )
+        st.dataframe(ranking.sort_values("commits", ascending=False), width="stretch", hide_index=True)
 elif page == "Git Commits":
     by_type = filtered.groupby("commit_type", as_index=False).agg(commits=("sha", "nunique"))
     by_hour = commit_timing(filtered, TIMEZONE)
