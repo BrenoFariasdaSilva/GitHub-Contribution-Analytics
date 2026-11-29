@@ -23,6 +23,7 @@ from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_r
 from contribution_analytics.ownership import ownership_files, ownership_rows
 from contribution_analytics.ownership_fragmentation import ownership_fragmentation
 from contribution_analytics.pr_size_merge_latency import pr_size_merge_latency
+from contribution_analytics.pr_size_review_latency import pr_size_review_latency
 from contribution_analytics.process_control import process_control
 from contribution_analytics.reviewer_concentration import reviewer_concentration
 
@@ -65,6 +66,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('pr_size_review_latency', 'PR size versus review latency', 'Pull Requests',
+               'Per-PR churn and hours from creation to first submitted review; repository Spearman rank association.',
+               'Merged PRs in selected dates; only measured sizes and reviews; unreviewed PRs excluded.',
+               pr_size_review_latency,
+               requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
+               coverage_key='github_deep', chart=('churn', 'latency_hours')),
     MetricSpec('pr_size_merge_latency', 'PR size versus merge latency', 'Pull Requests',
                'Per-PR churn and elapsed hours from creation to merge; repository Spearman rank association.',
                'Merged PRs in selected dates with measured size; bot filter on PR authors; Git author '
