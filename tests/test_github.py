@@ -224,3 +224,27 @@ def test_incremental_snapshots(tmp_path, monkeypatch):
     assert len(calls) == 3
     result = github.collect_github(*args, **opts, fresh=True)
     assert all(r["state"] == "open" for r in result["issues"]["records"])
+
+
+def test_parallel_repository_results_match_serial(tmp_path, monkeypatch):
+    """Concurrent repository jobs retain deterministic population and configuration order."""
+    repos = {}
+    for name in ("a", "b", "c"):
+        repo = tmp_path / name
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=Tester", "-c", "user.email=test@example.invalid",
+                        "commit", "--allow-empty", "-qm", "initial"], check=True)
+        repos[name] = {"path": str(repo)}
+    settings = tmp_path / "settings.yaml"
+    config = {"repositories": repos, "github_enabled": False}
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    args = argparse.Namespace(config=str(settings), repo="all")
+    settings.write_text(yaml.safe_dump(config), encoding="utf-8")
+    main.analyze(args)
+    serial = load_data(tmp_path / "data" / "processed")
+    settings.write_text(yaml.safe_dump({**config, "repository_workers": 3}), encoding="utf-8")
+    main.analyze(args)
+    parallel = load_data(tmp_path / "data" / "processed")
+    for expected, actual in zip(serial[:3], parallel[:3]):
+        assert expected.equals(actual)
+    assert [r["name"] for r in serial[3]] == [r["name"] for r in parallel[3]] == list(repos)

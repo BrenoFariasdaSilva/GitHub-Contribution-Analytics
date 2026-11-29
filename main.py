@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
@@ -72,6 +73,71 @@ def analyze(args: argparse.Namespace) -> None:
         close_http()
 
 
+def analyze_repository(index: int, total: int, name: str, item: dict, config: dict,
+                       status: dict, auth_scope: str | None, fresh: bool):
+    """Collect one isolated repository with its own caches and progress prefix."""
+    progress = partial(print, f"[{index}/{total}] {name}:", flush=True)
+    started = perf_counter()
+    progress("starting repository")
+    cache_status = None
+    if "url" in item:
+        with timed_stage(progress, "remote refresh"):
+            repository, cache_status = resolve_remote(name, item["url"], ROOT / "data" / "repositories")
+        progress(f"remote {cache_status}")
+    else:
+        repository = Path(item["path"])
+    cache_key = hashlib.sha256(name.encode()).hexdigest()
+    with timed_stage(progress, "Git history and changed files"):
+        repo_commits, repo_files, meta = analyze_repo(
+            name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
+            progress=progress, fresh=fresh)
+    if cache_status:
+        meta["cache_status"] = cache_status
+    with timed_stage(progress, "current tracked lines of code"):
+        repo_loc = current_loc(name, repository, config)
+    with timed_stage(progress, "line provenance and rework"):
+        if config["rework_enabled"] and str(cache_status).startswith("stale"):
+            meta["rework"] = {"state": "unavailable",
+                              "reason": "Remote history is stale; refresh before collecting."}
+        else:
+            meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
+                                            progress=progress, fresh=fresh)
+    with timed_stage(progress, "code ownership"):
+        meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
+                                               progress=progress, fresh=fresh)
+    with timed_stage(progress, "GitHub issues and pull requests"):
+        meta["github"] = collect_github(item, repository, config, status,
+                                        database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                                        cache_key=cache_key, auth_scope=auth_scope,
+                                        fresh=fresh)
+    for kind in ("issues", "pulls"):
+        result = meta["github"][kind]
+        detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
+        progress(f"GitHub {kind}: {detail}")
+    with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases"):
+        meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
+                                            workers=config["github_workers"], progress=progress,
+                                            cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
+                                            cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
+                                            database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                                            batch_size=0 if fresh else config["github_graphql_batch_size"],
+                                            fresh=fresh)
+    with timed_stage(progress, "GitHub Actions"):
+        meta["actions"] = collect_actions(
+            meta["github"], config["github_enabled"] and config["github_actions_enabled"],
+            database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
+            incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
+            fresh=fresh, progress=progress)
+    with timed_stage(progress, "Python static code quality"):
+        meta["quality"] = collect_quality(
+            repository, config, progress=progress,
+            cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
+            fresh=fresh)
+    progress(f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
+             f"finished repository in {perf_counter() - started:.1f}s")
+    return repo_commits, repo_files, repo_loc, meta
+
+
 def analyze_repositories(args: argparse.Namespace) -> None:
     """Analyze configured repositories and save a local cache."""
     config = settings(args)
@@ -98,71 +164,23 @@ def analyze_repositories(args: argparse.Namespace) -> None:
             print("GitHub reusable caches disabled for this run: could not verify authenticated identity.", flush=True)
     configure_http_cache(ROOT / "data" / "cache" / "analytics.sqlite3", auth_scope,
                          config["github_conditional_requests"], getattr(args, "fresh", False))
-    for index, name in enumerate(selected, 1):
-        progress = partial(print, f"[{index}/{len(selected)}] {name}:", flush=True)
-        started = perf_counter()
-        progress("starting repository")
-        item = repositories[name]
-        cache_status = None
-        if "url" in item:
-            with timed_stage(progress, "remote refresh"):
-                repository, cache_status = resolve_remote(name, item["url"], ROOT / "data" / "repositories")
-            progress(f"remote {cache_status}")
-        else:
-            repository = Path(item["path"])
-        cache_key = hashlib.sha256(name.encode()).hexdigest()
-        with timed_stage(progress, "Git history and changed files"):
-            repo_commits, repo_files, meta = analyze_repo(
-                name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
-                progress=progress, fresh=getattr(args, "fresh", False))
-        if cache_status:
-            meta["cache_status"] = cache_status
+    jobs = [(index, len(selected), name, repositories[name], config, status, auth_scope,
+             getattr(args, "fresh", False)) for index, name in enumerate(selected, 1)]
+    workers = min(config["repository_workers"], len(jobs))
+    print(f"Analyzing {len(jobs)} repositories with {workers} worker(s); "
+          f"global API concurrency {config['github_global_max_concurrency']}", flush=True)
+    if workers == 1:
+        results = [analyze_repository(*job) for job in jobs]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(analyze_repository, *job) for job in jobs]
+            # Preserve configuration order; no partially assembled dataset is published on failure.
+            results = [future.result() for future in futures]
+    for repo_commits, repo_files, repo_loc, meta in results:
         commits.append(repo_commits)
         files.append(repo_files)
-        with timed_stage(progress, "current tracked lines of code"):
-            loc.append(current_loc(name, repository, config))
-        with timed_stage(progress, "line provenance and rework"):
-            if config["rework_enabled"] and str(cache_status).startswith("stale"):
-                meta["rework"] = {"state": "unavailable",
-                                  "reason": "Remote history is stale; refresh before collecting."}
-            else:
-                meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
-                                                progress=progress, fresh=getattr(args, "fresh", False))
-        with timed_stage(progress, "code ownership"):
-            meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
-                                                   progress=progress, fresh=getattr(args, "fresh", False))
-        with timed_stage(progress, "GitHub issues and pull requests"):
-            meta["github"] = collect_github(item, repository, config, status,
-                                            database=ROOT / "data" / "cache" / "analytics.sqlite3",
-                                            cache_key=cache_key, auth_scope=auth_scope,
-                                            fresh=getattr(args, "fresh", False))
-        for kind in ("issues", "pulls"):
-            result = meta["github"][kind]
-            detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
-            progress(f"GitHub {kind}: {detail}")
-        with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases"):
-            meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
-                                                workers=config["github_workers"], progress=progress,
-                                                cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
-                                                cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
-                                                database=ROOT / "data" / "cache" / "analytics.sqlite3",
-                                                batch_size=(0 if getattr(args, "fresh", False)
-                                                            else config["github_graphql_batch_size"]),
-                                                fresh=getattr(args, "fresh", False))
-        with timed_stage(progress, "GitHub Actions"):
-            meta["actions"] = collect_actions(
-                meta["github"], config["github_enabled"] and config["github_actions_enabled"],
-                database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
-                incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
-                fresh=getattr(args, "fresh", False), progress=progress)
-        with timed_stage(progress, "Python static code quality"):
-            meta["quality"] = collect_quality(
-                repository, config, progress=progress,
-                cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
-                fresh=getattr(args, "fresh", False))
+        loc.append(repo_loc)
         metadata.append(meta)
-        progress(f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
-                 f"finished repository in {perf_counter() - started:.1f}s")
     if args.repo != "all":
         try:
             cached_commits, cached_files, cached_loc, cached_metadata = load_data(ROOT / "data" / "processed")

@@ -70,3 +70,5 @@ github_incremental_enabled: false
 github_conditional_requests: false
 # Global limit across all repository workers and API transports.
 github_global_max_concurrency: 4
+# Independent local repository jobs; the global API budget remains shared.
+repository_workers: 1

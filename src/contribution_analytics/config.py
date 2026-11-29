@@ -160,4 +160,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     concurrency = config.setdefault("github_global_max_concurrency", 4)
     if type(concurrency) is not int or not 1 <= concurrency <= 4:
         raise ValueError("github_global_max_concurrency must be an integer from 1 to 4")
+    repository_workers = config.setdefault("repository_workers", 1)
+    if type(repository_workers) is not int or not 1 <= repository_workers <= 8:
+        raise ValueError("repository_workers must be an integer from 1 to 8")
     return config
