@@ -38,6 +38,7 @@ from contribution_analytics.churn import churn_by_repository, churn_by_type, chu
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import pr_correlations, spearman_size_rework
+from contribution_analytics.dashboards import DASHBOARDS
 from contribution_analytics.disk_cache import fingerprint
 from contribution_analytics.feature_status import feature_status, missing_settings, settings_yaml
 from contribution_analytics.file_classification import classification_signature
@@ -195,6 +196,7 @@ pages = [
     "Metric Definitions",
     "CI / CD",
     "Code Quality",
+    *DASHBOARDS,
 ]
 available_repos = sorted(TABS[active_tab], key=str.casefold)
 available_people = sorted(commits.contributor.dropna().unique())
@@ -657,7 +659,7 @@ if not selected_repos and page != "Project Comparison":
 if filtered.empty and page not in {
     "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
     "Churn & Rework", "Project Comparison", "Code Ownership", "Metric Definitions",
-    "Collaboration", "CI / CD", "Code Quality"
+    "Collaboration", "CI / CD", "Code Quality", *DASHBOARDS
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
@@ -1247,9 +1249,15 @@ def render_research_metrics() -> None:
     """Render shared research tables at the associated dashboard location."""
     ctx = MetricContext(filtered, filtered_files, filtered_loc, metadata, selected_repos, CONFIG,
                         dates[0], dates[1], human_only, history=commits)
-    for spec in SPECS:
-        if spec.page != page:
-            continue
+    dashboard = DASHBOARDS.get(page)
+    if dashboard:
+        st.title(page)
+        st.caption(dashboard.description)
+        specs = {spec.key: spec for spec in SPECS}
+        selected_specs = [specs[key] for key in dashboard.metrics]
+    else:
+        selected_specs = [spec for spec in SPECS if spec.page == page]
+    for spec in selected_specs:
         st.subheader(spec.title)
         st.caption(f"{spec.definition} Scope: {spec.scope}.")
         if not require_settings(spec.title, *spec.requires):

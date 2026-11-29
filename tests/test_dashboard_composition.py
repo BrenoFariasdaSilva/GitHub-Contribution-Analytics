@@ -1,0 +1,12 @@
+from contribution_analytics.dashboards import DASHBOARDS
+from contribution_analytics.research import SPECS
+
+
+def test_dashboard_metric_keys_exist_and_are_unique():
+    """Verify dashboard metric keys exist and are unique."""
+    known = {spec.key for spec in SPECS}
+    for dashboard in DASHBOARDS.values():
+        assert dashboard.description
+        assert dashboard.metrics
+        assert set(dashboard.metrics) <= known
+        assert len(set(dashboard.metrics)) == len(dashboard.metrics)
