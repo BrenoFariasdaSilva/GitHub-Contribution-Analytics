@@ -38,8 +38,11 @@ def png_bytes(figure: go.Figure) -> bytes:
     """Render a high-resolution PNG with a bounded height."""
     height = max(1200, min(3200, max(80 * len(figure.data) + 1000, figure.layout.height or 0)))
     if isinstance(figure.layout.meta, dict) and figure.layout.meta.get("compact_layout"):
-        width = figure.layout.width or 1100
-        height = max(400, min(3200, round(2400 * (figure.layout.height or 245) / width)))
+        # Keep the original font sizes, cell gaps and margins in proportion to the chart.
+        width = figure.layout.width or 1200
+        scale = 4800 / width
+        height = max(1, min(figure.layout.height or 260, int(6400 / scale)))
+        return figure.to_image(format="png", width=width, height=height, scale=scale)
     return figure.to_image(format="png", width=2400, height=height, scale=2)
 
 

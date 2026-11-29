@@ -89,8 +89,8 @@ def contribution_calendar(
     foreground = "#b1bac4" if theme == "plotly_dark" else "#57606a"
     figure.update_layout(
         template=theme,
-        width=1100,
-        height=245,
+        width=1200,
+        height=260,
         margin={"l": 48, "r": 20, "t": 74, "b": 42},
         paper_bgcolor=background,
         plot_bgcolor=background,

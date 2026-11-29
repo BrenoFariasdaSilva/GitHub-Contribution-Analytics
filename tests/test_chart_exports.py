@@ -76,7 +76,7 @@ def test_chart_empty_states_preserve_observed_zero_values():
 def test_compact_chart_preserves_margins_and_export_aspect_ratio(monkeypatch):
     """Calendar exports retain the compact geometry and normal charts keep their defaults."""
     figure = go.Figure(go.Heatmap(z=[[1]]))
-    figure.update_layout(meta={"compact_layout": True}, width=1100, height=245, margin={"t": 74})
+    figure.update_layout(meta={"compact_layout": True}, width=1200, height=260, margin={"t": 74})
     style_chart(figure, "Calendar", "plotly_dark")
     assert figure.layout.margin.t == 74
 
@@ -85,4 +85,4 @@ def test_compact_chart_preserves_margins_and_export_aspect_ratio(monkeypatch):
         return kwargs
 
     monkeypatch.setattr(go.Figure, "to_image", capture)
-    assert png_bytes(figure) == {"format": "png", "width": 2400, "height": 535, "scale": 2}
+    assert png_bytes(figure) == {"format": "png", "width": 1200, "height": 260, "scale": 4}
