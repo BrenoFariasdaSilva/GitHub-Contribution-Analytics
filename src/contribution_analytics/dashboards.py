@@ -93,4 +93,14 @@ DASHBOARDS: dict[str, Dashboard] = {
             'dependency_inventory',
         ),
     ),
+    'Test Quality and Coverage': Dashboard(
+        'Test/source composition and Python documentation metrics are static proxies. Executed test '
+        'counts, assertion quality, flaky tests and line/branch coverage require actual test artifacts. ',
+        (
+            'test_source_composition',
+            'classified_loc',
+            'code_quality_summary',
+            'github_actions',
+        ),
+    ),
 }

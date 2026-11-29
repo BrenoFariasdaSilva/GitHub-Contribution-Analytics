@@ -50,3 +50,8 @@ def test_ci_performance_and_reliability_page():
 def test_dependency_health_page():
     """Verify dependency health page."""
     assert 'Dependency Health' in DASHBOARDS
+
+
+def test_test_quality_and_coverage_page():
+    """Verify test quality and coverage page."""
+    assert 'Test Quality and Coverage' in DASHBOARDS
