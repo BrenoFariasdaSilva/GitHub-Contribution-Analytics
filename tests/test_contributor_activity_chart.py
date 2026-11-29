@@ -10,12 +10,14 @@ def example_activity(complete=True):
     """Return a measured or unlinked four-category activity composition."""
     counts = [2, 1, 1, 2] if complete else [2, None, None, None]
     shares = [100 / 3, 100 / 6, 100 / 6, 100 / 3] if complete else [100, None, None, None]
-    return pd.DataFrame({
-        "activity": ["Commits", "Code review", "Issues", "Pull requests"],
-        "count": counts,
-        "observed_share_pct": shares,
-        "coverage": ["available"] * 4 if complete else ["available", "unlinked", "unlinked", "unlinked"],
-    })
+    return pd.DataFrame(
+        {
+            "activity": ["Commits", "Code review", "Issues", "Pull requests"],
+            "count": counts,
+            "observed_share_pct": shares,
+            "coverage": ["available"] * 4 if complete else ["available", "unlinked", "unlinked", "unlinked"],
+        }
+    )
 
 
 def test_cross_chart_axes_and_unavailable_values():

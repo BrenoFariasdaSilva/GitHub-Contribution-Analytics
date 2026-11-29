@@ -50,12 +50,14 @@ def fixture_context(*, partial=False, enabled=True, deep=True, humans=True):
             "churn_schema": 2,
             "github": {
                 "issues": snapshot([observation(1, "ADA-DEV"), observation(2, "Other")]),
-                "pulls": snapshot([
-                    observation(1, "ada-dev", merged=True),
-                    observation(2, "other", merged=True),
-                    observation(3, "other", merged=True),
-                    observation(4, "ada-dev"),
-                ]),
+                "pulls": snapshot(
+                    [
+                        observation(1, "ada-dev", merged=True),
+                        observation(2, "other", merged=True),
+                        observation(3, "other", merged=True),
+                        observation(4, "ada-dev"),
+                    ]
+                ),
             },
             "github_deep": {
                 "pulls": [

@@ -830,7 +830,8 @@ def render_contributor_profile() -> None:
     sources = activity_sources(ctx)
     scope = fingerprint([active_tab, selected_repos, selected_people, human_only, names])
     person = st.selectbox(
-        "Contributor profile", [*names, None],
+        "Contributor profile",
+        [*names, None],
         format_func=lambda name: name if name is not None else "GitHub-only account (no linked Git author)",
         key=filter_key(f"profile-person-{scope}"),
     )
@@ -840,7 +841,9 @@ def render_contributor_profile() -> None:
         defaults = [login for login in defaults if not is_bot_login(login, CONFIG["bot_patterns"])]
     accounts = sorted(set(available_logins(sources)) | set(defaults))
     logins = st.multiselect(
-        "Linked GitHub accounts", accounts, default=defaults,
+        "Linked GitHub accounts",
+        accounts,
+        default=defaults,
         key=filter_key(f"profile-logins-{fingerprint([scope, person, accounts, defaults])}"),
         help="Confirm the login(s) belonging to this Git contributor. No name-based matching is performed.",
     )
@@ -851,11 +854,13 @@ def render_contributor_profile() -> None:
         "Confirm suggested links; Git author names alone do not verify GitHub identity."
     )
     year = st.selectbox(
-        "Activity year", list(range(dates[1].year, dates[0].year - 1, -1)),
+        "Activity year",
+        list(range(dates[1].year, dates[0].year - 1, -1)),
         key=filter_key(f"profile-year-{fingerprint([scope, dates[0].year, dates[1].year])}"),
     )
-    start, end = max(dates[0], pd.Timestamp(year=year, month=1, day=1).date()), min(
-        dates[1], pd.Timestamp(year=year, month=12, day=31).date()
+    start, end = (
+        max(dates[0], pd.Timestamp(year=year, month=1, day=1).date()),
+        min(dates[1], pd.Timestamp(year=year, month=12, day=31).date()),
     )
     activity = contributor_activity(ctx, person, logins, sources, start, end)
     rows = list(activity.itertuples(index=False))
@@ -890,8 +895,10 @@ def render_contributor_profile() -> None:
     )
     profile_export = activity.assign(contributor=person, github_accounts=", ".join(logins), start=start, end=end)
     st.download_button(
-        "Download contributor activity CSV", profile_export.to_csv(index=False),
-        f"{download_slug}-contributor-activity-{year}.csv", key=filter_key(f"profile-csv-{scope}"),
+        "Download contributor activity CSV",
+        profile_export.to_csv(index=False),
+        f"{download_slug}-contributor-activity-{year}.csv",
+        key=filter_key(f"profile-csv-{scope}"),
     )
 
 
@@ -1186,13 +1193,13 @@ elif page == "Contributions Calendar":
     cards = (
         ("Authored commits", f"{daily.commits.sum():,}"),
         ("Active days", stats["active_days"]),
-        ("Longest streak", f'{stats["longest_streak"]} days'),
-        ("Current streak", f'{stats["current_streak"]} days'),
-        ("Average per active day", f'{stats["average_active_day"]:.2f}'),
+        ("Longest streak", f"{stats['longest_streak']} days"),
+        ("Current streak", f"{stats['current_streak']} days"),
+        ("Average per active day", f"{stats['average_active_day']:.2f}"),
     )
     for column, (label, value) in zip(st.columns(len(cards)), cards, strict=True):
         column.metric(label, value)
-    st.caption(f'Most active day: {stats["most_active_day"] or "Unavailable"} · Timezone: {TIMEZONE}')
+    st.caption(f"Most active day: {stats['most_active_day'] or 'Unavailable'} · Timezone: {TIMEZONE}")
 elif page == "Contributors":
     render_contributor_profile()
     if filtered.empty:

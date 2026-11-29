@@ -97,13 +97,29 @@ def contribution_calendar(
         font={"color": foreground, "size": 12},
         meta={"compact_layout": True},
         annotations=[
-            {"xref": "paper", "yref": "paper", "x": 0, "y": -0.23, "text": "Blank = outside selected dates",
-             "showarrow": False, "xanchor": "left", "font": {"size": 11}},
-            {"xref": "paper", "yref": "paper", "x": 1, "y": -0.23,
-             "text": "Less &nbsp;" + " ".join(
-                 f'<span style="color:{color};font-size:17px">■</span>' for color in CALENDAR_COLORS[theme]
-             ) + "&nbsp; More", "showarrow": False, "xanchor": "right", "font": {"size": 13},
-             "hovertext": "Commit counts: " + ", ".join(bands)},
+            {
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0,
+                "y": -0.23,
+                "text": "Blank = outside selected dates",
+                "showarrow": False,
+                "xanchor": "left",
+                "font": {"size": 11},
+            },
+            {
+                "xref": "paper",
+                "yref": "paper",
+                "x": 1,
+                "y": -0.23,
+                "text": "Less &nbsp;"
+                + " ".join(f'<span style="color:{color};font-size:17px">■</span>' for color in CALENDAR_COLORS[theme])
+                + "&nbsp; More",
+                "showarrow": False,
+                "xanchor": "right",
+                "font": {"size": 13},
+                "hovertext": "Commit counts: " + ", ".join(bands),
+            },
         ],
     )
     return figure

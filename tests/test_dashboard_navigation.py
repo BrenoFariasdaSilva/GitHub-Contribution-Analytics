@@ -306,7 +306,6 @@ def test_section_png_zip_matches_rendered_charts_and_invalidates_on_navigation(d
     check_page(app, "Overview")
 
 
-
 def test_contributor_profile_changes_identity_and_preserves_scope(dashboard_project):
     """Switch contributor and GitHub account selectors in a real Streamlit session."""
     testing = pytest.importorskip("streamlit.testing.v1")
