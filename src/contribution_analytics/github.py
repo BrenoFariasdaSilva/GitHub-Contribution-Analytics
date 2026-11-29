@@ -7,10 +7,10 @@ import json
 import os
 import re
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import pandas as pd
 
@@ -18,6 +18,7 @@ from contribution_analytics.calendar_dates import calendar_mask
 from contribution_analytics.gh_executable import gh_executable
 from contribution_analytics.git import run_git
 from contribution_analytics.http_client import GitHubHTTP
+from contribution_analytics.synchronization import SyncCache
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -226,13 +227,77 @@ def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]
         )
         records[number] = {"number": number, "author": author, "is_bot": bot, "state": state,
                            "created_at": created, "closed_at": closed, "merged_at": merged}
-        if kind == "pulls" and type(row.get("id")) is int and row.get("updated_at"):
+        if type(row.get("id")) is int and row.get("updated_at"):
             records[number].update(id=row["id"], updated_at=timestamp(row["updated_at"], required=True))
     return [records[number] for number in sorted(records)]
 
 
+def valid_sync_rows(records: list[dict]) -> bool:
+    """An incremental snapshot must contain stable identities and validated update timestamps."""
+    try:
+        return all(type(r["id"]) is int and type(r["number"]) is int
+                   and timestamp(r["updated_at"], required=True) for r in records)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def changed_pulls(identity: str, lower: datetime) -> list[dict]:
+    """Read updated-descending PR pages until the overlap boundary is crossed."""
+    endpoint = f"repos/{identity}/pulls?state=all&per_page=100&sort=updated&direction=desc"
+    if HTTP is None:
+        raise RuntimeError("Incremental PR pagination needs the persistent HTTP transport")
+    previous = None
+
+    def stop(page: list[dict]) -> bool:
+        """Validate ordering, including page boundaries, before stopping early."""
+        nonlocal previous
+        for row in page:
+            updated = datetime.fromisoformat(timestamp(row["updated_at"], required=True))
+            if previous is not None and updated > previous:
+                raise ValueError("Unordered PR update stream")
+            previous = updated
+        return bool(page and previous < lower)
+
+    return HTTP.pages(endpoint, stop=stop)
+
+
+def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncCache) -> dict:
+    """Reconcile complete populations periodically and merge bounded update windows between them."""
+    previous = cache.previous()
+    if previous is not None and valid_sync_rows(previous["records"]):
+        try:
+            lower = datetime.fromisoformat(previous["last_at"]) - timedelta(hours=1)
+            if kind == "issues":
+                query = urlencode({"state": "all", "per_page": 100, "since": lower.isoformat()})
+                rows = api_pages(f"repos/{identity}/issues?{query}")
+            else:
+                rows = changed_pulls(identity, lower)
+            changed = normalize_records(rows, kind, patterns)
+            if not valid_sync_rows(changed):
+                raise ValueError("Incomplete incremental identity fields")
+            records_by_number = {row["number"]: row for row in previous["records"]}
+            # A transferred or replaced issue can change its repository-local number.
+            for row in changed:
+                records_by_number = {n: old for n, old in records_by_number.items()
+                                     if old["id"] != row["id"] or n == row["number"]}
+                records_by_number[row["number"]] = row
+            records = [records_by_number[n] for n in sorted(records_by_number)]
+            cache.save(records, previous)
+            return {"state": "available", "reason": "Incremental API snapshot; deletions/older changes "
+                    "reconciled periodically.", "records": records, "full_reconciled_at": previous["full_at"]}
+        except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+            pass  # Retry authoritatively rather than returning an incomplete update.
+    rows = api_pages(f"repos/{identity}/{kind}?state=all&per_page=100")
+    records = normalize_records(rows, kind, patterns)
+    if valid_sync_rows(records):
+        cache.save(records, None)
+    return {"state": "available", "reason": "Complete API snapshot.", "records": records,
+            "full_reconciled_at": cache.now.isoformat()}
+
+
 def collect_github(
-    item: dict[str, Any], repository: Path, config: dict[str, Any], status: dict[str, str]
+    item: dict[str, Any], repository: Path, config: dict[str, Any], status: dict[str, str],
+    *, database: Path | None = None, cache_key: str = "", auth_scope: str | None = None, fresh: bool = False
 ) -> dict[str, Any]:
     """Collect issues and PRs independently, keeping unavailable distinct from empty."""
     identity = resolve_github(item, repository) if status["state"] == "available" else None
@@ -245,9 +310,12 @@ def collect_github(
                               "records": []}
         else:
             try:
-                rows = api_pages(f"repos/{identity}/{kind}?state=all&per_page=100")
-                records = normalize_records(rows, kind, config.get("bot_patterns", []))
-                snapshot[kind] = {"state": "available", "reason": "Complete API snapshot.", "records": records}
+                patterns = config.get("bot_patterns", [])
+                cache = SyncCache(database, f"{kind}:{cache_key or identity}", identity, auth_scope,
+                                  config.get("github_full_reconcile_hours", 168),
+                                  enabled=config.get("github_incremental_enabled", False), fresh=fresh,
+                                  policy=patterns)
+                snapshot[kind] = synchronize_kind(identity, kind, patterns, cache)
             except RuntimeError as error:
                 snapshot[kind] = {"state": "unavailable", "reason": str(error), "records": []}
             except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
@@ -268,7 +336,8 @@ def snapshot_data(
                     "reason": "Run analysis to collect GitHub data." if enabled else "Disabled in settings.yaml."}
         result = snapshot.get(kind, fallback)
         coverage.append({"repo": name, "github": snapshot.get("repository"), "state": result["state"],
-                         "reason": result["reason"], "fetched_at": snapshot.get("fetched_at")})
+                         "reason": result["reason"], "fetched_at": snapshot.get("fetched_at"),
+                         "full_reconciled_at": result.get("full_reconciled_at")})
         if result["state"] == "available":
             records.extend({"repo": name, **row} for row in result["records"])
     return pd.DataFrame(records, columns=COLUMNS), coverage

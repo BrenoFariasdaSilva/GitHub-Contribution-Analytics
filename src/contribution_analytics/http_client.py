@@ -1,6 +1,7 @@
 """Authenticated GitHub.com read-only HTTP transport with reusable thread-local sessions."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from threading import Lock, local
 from urllib.parse import urlsplit
 
@@ -62,7 +63,8 @@ class GitHubHTTP:
             raise ValueError("Expected GitHub API object")
         return obj
 
-    def pages(self, endpoint: str, jq: str | None = None) -> list[dict]:
+    def pages(self, endpoint: str, jq: str | None = None,
+              stop: Callable[[list[dict]], bool] | None = None) -> list[dict]:
         """Follow every validated next link and reject incomplete page sequences."""
         rows, visited = [], set()
         url = safe_url(endpoint)
@@ -79,6 +81,8 @@ class GitHubHTTP:
             if not isinstance(page, list) or not all(isinstance(row, dict) for row in page):
                 raise ValueError("Expected GitHub API list page")
             rows.extend(page)
+            if stop is not None and stop(page):
+                break
             link = response.links.get("next", {}).get("url")
             url = safe_url(link) if link else None
         return rows

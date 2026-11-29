@@ -195,3 +195,32 @@ for n in [1, 2]:
     assert status["state"] == "available"
     snapshot = github.collect_github({"github": "Org/Repo"}, tmp_path, {}, status)
     assert len(snapshot["issues"]["records"]) == len(snapshot["pulls"]["records"]) == 2
+
+
+def test_incremental_snapshots(tmp_path, monkeypatch):
+    """Merge updates without dropping history, and bypass the cache on strict full refresh."""
+    first = {**row(1), "id": 100, "updated_at": "2025-01-02T00:00:00Z"}
+    second = {**row(2), "id": 101, "updated_at": "2025-01-02T00:00:00Z"}
+    updated = {**first, "state": "closed", "closed_at": "2025-01-03T00:00:00Z",
+               "updated_at": "2025-01-03T00:00:00Z"}
+    calls = []
+
+    def pages(endpoint):
+        """Provide full initial populations and a subsequent changed issue."""
+        calls.append(endpoint)
+        return [updated] if "since=" in endpoint else [first, second]
+
+    monkeypatch.setattr(github, "api_pages", pages)
+    monkeypatch.setattr(github, "changed_pulls", lambda *_: [updated])
+    opts = dict(database=tmp_path / "cache.sqlite3", auth_scope="scope")
+    config = {"github_incremental_enabled": True}
+    args = ({"github": "Org/Repo"}, tmp_path, config, AUTH)
+    initial = github.collect_github(*args, **opts)
+    assert len(initial["issues"]["records"]) == 2
+    result = github.collect_github(*args, **opts)
+    for kind in ("issues", "pulls"):
+        assert [r["state"] for r in result[kind]["records"]] == ["closed", "open"]
+        assert "Incremental" in result[kind]["reason"]
+    assert len(calls) == 3
+    result = github.collect_github(*args, **opts, fresh=True)
+    assert all(r["state"] == "open" for r in result["issues"]["records"])

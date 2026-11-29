@@ -81,7 +81,8 @@ def analyze_repositories(args: argparse.Namespace) -> None:
         open_http(config["github_transport"])
     auth_scope = None
     if ((config["github_deep_enabled"] and config["github_pr_cache_hours"])
-            or config["github_actions_incremental_enabled"]) and status["state"] == "available":
+            or config["github_actions_incremental_enabled"] or config["github_incremental_enabled"]
+            ) and status["state"] == "available":
         with timed_stage(partial(print, flush=True), "GitHub cache authentication scope"):
             auth_scope = github_cache_scope()
         if not auth_scope:
@@ -120,7 +121,10 @@ def analyze_repositories(args: argparse.Namespace) -> None:
             meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
                                                    progress=progress, fresh=getattr(args, "fresh", False))
         with timed_stage(progress, "GitHub issues and pull requests"):
-            meta["github"] = collect_github(item, repository, config, status)
+            meta["github"] = collect_github(item, repository, config, status,
+                                            database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                                            cache_key=cache_key, auth_scope=auth_scope,
+                                            fresh=getattr(args, "fresh", False))
         for kind in ("issues", "pulls"):
             result = meta["github"][kind]
             detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
