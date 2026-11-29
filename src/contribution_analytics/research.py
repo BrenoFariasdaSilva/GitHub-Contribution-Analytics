@@ -20,6 +20,7 @@ from contribution_analytics.file_classification import classified_loc
 from contribution_analytics.kaplan_meier import kaplan_meier
 from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
 from contribution_analytics.ownership import ownership_files, ownership_rows
+from contribution_analytics.ownership_fragmentation import ownership_fragmentation
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('ownership_fragmentation', 'Code ownership fragmentation', 'Code Ownership',
+               'Line-weighted mean file diversity (1 minus HHI), and fraction of files with multiple owners.',
+               'Current default-ref attributed lines; ignores date, contributor and bot filters.',
+               ownership_fragmentation,
+               requires=('ownership_enabled',), source='Git',
+               coverage_key='ownership', chart=('repo', 'weighted_fragmentation')),
     MetricSpec('contributor_lifecycle', 'Contributor onboarding and retention', 'Contributors',
                'Monthly first-observed cohorts and 30-day retention: a later active day within 30 days of '
                'first activity.',
