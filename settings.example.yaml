@@ -76,3 +76,5 @@ repository_workers: 1
 startup_mode: refresh_first
 # Skip unchanged report groups and preserve identical files.
 incremental_exports: false
+# Render individual PNG assets only when requested; ZIP export remains available.
+png_on_demand: false

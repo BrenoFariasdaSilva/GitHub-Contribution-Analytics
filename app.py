@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -10,6 +11,7 @@ from time import perf_counter
 
 import pandas as pd
 import plotly.express as px
+import plotly.io as pio
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
@@ -36,6 +38,7 @@ from contribution_analytics.churn import churn_by_repository, churn_by_type, chu
 from contribution_analytics.comparison import compare_tabs
 from contribution_analytics.config import config_path, load_config
 from contribution_analytics.correlation import pr_correlations, spearman_size_rework
+from contribution_analytics.disk_cache import fingerprint
 from contribution_analytics.feature_status import feature_status, missing_settings, settings_yaml
 from contribution_analytics.file_classification import classification_signature
 from contribution_analytics.git import load_data
@@ -102,10 +105,16 @@ export_dir = tab_export_dir(ROOT, CONFIG, active_tab)
 download_slug = f"{BRANDING.slug}-{export_dir.name}" if "tabs" in CONFIG else BRANDING.slug
 
 
-@st.cache_data
+@st.cache_data(max_entries=4, show_spinner=False)
 def data(cache_version: tuple, folder: str) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, object]]]:
     """Load the dashboard data, invalidating Streamlit's cache when analysis files change."""
     return load_data(Path(folder))
+
+
+@st.cache_data(max_entries=12, show_spinner=False)
+def scoped_data(version: tuple, repositories: tuple, _frames: tuple):
+    """Reuse tab-scoped immutable frames, keyed by generation and ordered repository set."""
+    return scope_data(*_frames, list(repositories))
 
 
 try:
@@ -113,7 +122,8 @@ try:
     cache_version = (str(cache_dir), *((cache_dir / name).stat().st_mtime_ns for name in
                                       ("commits.csv", "files.csv", "loc.csv", "metadata.json")))
     all_commits, all_files, all_loc, all_metadata = data(cache_version, str(cache_dir))
-    commits, file_changes, loc, metadata = scope_data(all_commits, all_files, all_loc, all_metadata, TABS[active_tab])
+    commits, file_changes, loc, metadata = scoped_data(cache_version, tuple(TABS[active_tab]),
+                                                      (all_commits, all_files, all_loc, all_metadata))
 except (FileNotFoundError, ValueError):
     st.error("No processed data. Run `python main.py analyze --repo all` first.")
     st.stop()
@@ -190,25 +200,33 @@ url_page = st.query_params.get("page", "Overview")
 initial_page = url_page if url_page in pages else "Overview"
 url_repos = [value for value in st.query_params.get_all("repo") if value in available_repos]
 url_people = [value for value in st.query_params.get_all("contributor") if value in available_people]
-local_dates = pd.to_datetime(commits.author_date, utc=True).dt.tz_convert(TIMEZONE).dt.date
-# GitHub activity may predate or follow Git history (or exist without any local commits).
-known_dates = local_dates.dropna().tolist()
-for kind in KINDS:
-    github_records, _ = snapshot_data(metadata, available_repos, kind, CONFIG["github_enabled"])
-    known_dates.extend(github_events(github_records, kind, TIMEZONE).date.tolist())
-if CONFIG["github_enabled"] and CONFIG["github_actions_enabled"]:
-    for item in metadata:
-        known_dates.extend(pd.Timestamp(row["created_at"]).tz_convert(TIMEZONE).date()
-                           for row in item.get("actions", {}).get("records", []))
+@st.cache_data(max_entries=24, show_spinner=False)
+def date_bounds(version: tuple, repositories: tuple, timezone: str, today, github_enabled: bool,
+                actions_enabled: bool, rework_enabled: bool, _commits, _metadata):
+    """Cache the available calendar extent for each snapshot, tab and collector policy."""
+    local_dates = pd.to_datetime(_commits.author_date, utc=True).dt.tz_convert(timezone).dt.date
+    # GitHub activity may predate or follow Git history (or exist without any local commits).
+    known_dates = local_dates.dropna().tolist()
+    for kind in KINDS:
+        github_records, _ = snapshot_data(_metadata, list(repositories), kind, github_enabled)
+        known_dates.extend(github_events(github_records, kind, timezone).date.tolist())
+    if github_enabled and actions_enabled:
+        for item in _metadata:
+            known_dates.extend(pd.Timestamp(row["created_at"]).tz_convert(timezone).date()
+                               for row in item.get("actions", {}).get("records", []))
+    if rework_enabled:
+        for item in _metadata:
+            provenance = item.get("rework", {})
+            if provenance.get("state") == "available":
+                known_dates.extend(pd.Timestamp(value, unit="s", tz="UTC").tz_convert(timezone).date()
+                                   for value in [provenance["observed_at"],
+                                                 *[r["at"] for r in provenance.get("cohorts", [])]])
+    return (min(known_dates), max(known_dates)) if known_dates else (today, today)
+
+
 today = pd.Timestamp.now(tz=TIMEZONE).date()
-if CONFIG["rework_enabled"]:
-    for item in metadata:
-        provenance = item.get("rework", {})
-        if provenance.get("state") == "available":
-            known_dates.extend(pd.Timestamp(value, unit="s", tz="UTC").tz_convert(TIMEZONE).date()
-                               for value in [provenance["observed_at"],
-                                             *[r["at"] for r in provenance.get("cohorts", [])]])
-minimum, maximum = (min(known_dates), max(known_dates)) if known_dates else (today, today)
+minimum, maximum = date_bounds(cache_version, tuple(available_repos), TIMEZONE, today, CONFIG["github_enabled"],
+                               CONFIG["github_actions_enabled"], CONFIG["rework_enabled"], commits, metadata)
 try:
     initial_dates = (
         pd.Timestamp(st.query_params.get("start", minimum)).date(),
@@ -272,21 +290,43 @@ with st.sidebar:
     if len(dates) != 2:
         st.stop()
 
-filtered = filter_commits(
-    commits, selected_repos, selected_people if selected_people else None, dates[0], dates[1], human_only, TIMEZONE
-)
-filtered_files = matching_file_changes(file_changes, filtered)
-filtered_loc = loc[loc.repo.isin(selected_repos)]
+@st.cache_data(max_entries=24, show_spinner=False)
+def filtered_data(version: tuple, tab_repositories: tuple, repositories: tuple, contributors: tuple,
+                  start, end, humans: bool, timezone: str, _frames: tuple):
+    """Reuse identical filter selections without hashing or mutating large source frames."""
+    source_commits, source_files, source_loc = _frames
+    selected = filter_commits(source_commits, list(repositories), list(contributors) or None, start, end,
+                              humans, timezone)
+    return selected, matching_file_changes(source_files, selected), source_loc[source_loc.repo.isin(repositories)]
+
+
+filter_scope = (cache_version, tuple(TABS[active_tab]), tuple(selected_repos), tuple(selected_people),
+                dates[0], dates[1], human_only, TIMEZONE)
+filtered, filtered_files, filtered_loc = filtered_data(*filter_scope, (commits, file_changes, loc))
 color = repository_colors(available_repos)
 
 
+@st.cache_data(max_entries=64, show_spinner=False)
+def cached_png(figure_json: str) -> bytes:
+    """Cache the exact styled figure's PNG bytes in bounded server memory."""
+    return png_bytes(pio.from_json(figure_json))
+
+
 def chart(fig, title: str) -> None:
-    """Render a chart and provide a safe PNG download when Kaleido is available."""
+    """Render a chart and offer PNG generation without blocking every dashboard rerun."""
     style_chart(fig, title, plotly_theme())
     st.plotly_chart(fig, width="stretch", theme=None)
     filename = f"{download_slug}-{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')}.png"
+    figure_json = fig.to_json()
+    if CONFIG["png_on_demand"]:
+        digest = hashlib.sha256(figure_json.encode()).hexdigest()
+        key = f"prepared-{filename}"
+        if st.button(f"Prepare PNG — {title}", key=f"prepare-{filename}"):
+            st.session_state[key] = digest
+        if st.session_state.get(key) != digest:
+            return
     try:
-        image = png_bytes(fig)
+        image = cached_png(figure_json)
     except (RuntimeError, ValueError) as error:
         st.caption(f"PNG export unavailable: {error}")
     else:
@@ -619,6 +659,14 @@ if filtered.empty and page not in {
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
+
+
+@st.cache_data(max_entries=24, show_spinner=False)
+def cached_comparison(version: tuple, tabs: dict, start, end, humans: bool, timezone: str,
+                      rework_enabled: bool, github_enabled: bool, _frames: tuple):
+    """Reuse a cross-project comparison with explicit independent scope and observation generation."""
+    return compare_tabs(tabs, *_frames, start, end, humans, timezone, rework_enabled=rework_enabled,
+                        github_enabled=github_enabled)
 
 
 if page == "Overview":
@@ -1015,9 +1063,9 @@ elif page == "Project Comparison":
     humans = st.checkbox("Exclude bots in all projects", value=True, key="comparison_humans")
     if len(common) != 2 or not chosen:
         st.stop()
-    compared = compare_tabs({name: TABS[name] for name in chosen}, all_commits, all_loc, all_metadata,
-                            common[0], common[1], humans, TIMEZONE, rework_enabled=CONFIG["rework_enabled"],
-                            github_enabled=CONFIG["github_enabled"])
+    compared = cached_comparison(cache_version, {name: TABS[name] for name in chosen}, common[0], common[1],
+                                 humans, TIMEZONE, CONFIG["rework_enabled"], CONFIG["github_enabled"],
+                                 (all_commits, all_loc, all_metadata))
     st.dataframe(compared, hide_index=True)
     for flag, column, label in [("rework_enabled", "provenance_covered", "Line provenance"),
                                 ("github_enabled", "issues_covered", "GitHub issues"),
@@ -1167,6 +1215,13 @@ else:
     )
 
 
+@st.cache_data(max_entries=96, show_spinner=False)
+def cached_research(key: str, scope: tuple, _ctx: MetricContext):
+    """Cache one research table under its immutable dataset, settings and exact filter scope."""
+    spec = next(spec for spec in SPECS if spec.key == key)
+    return table_state(_ctx, spec)
+
+
 def render_research_metrics() -> None:
     """Render shared research tables at the associated dashboard location."""
     ctx = MetricContext(filtered, filtered_files, filtered_loc, metadata, selected_repos, CONFIG,
@@ -1178,7 +1233,7 @@ def render_research_metrics() -> None:
         st.caption(f"{spec.definition} Scope: {spec.scope}.")
         if not require_settings(spec.title, *spec.requires):
             continue
-        table, coverage, state = table_state(ctx, spec)
+        table, coverage, state = cached_research(spec.key, (*filter_scope, fingerprint(CONFIG)), ctx)
         if not coverage.empty:
             st.dataframe(coverage, hide_index=True)
         if state in {"unavailable", "partial"}:

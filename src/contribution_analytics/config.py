@@ -167,4 +167,6 @@ def load_config(path: str | Path) -> dict[str, Any]:
         raise ValueError("startup_mode must be refresh_first or stale_while_revalidate")
     if type(config.setdefault("incremental_exports", False)) is not bool:
         raise ValueError("incremental_exports must be a YAML boolean")
+    if type(config.setdefault("png_on_demand", False)) is not bool:
+        raise ValueError("png_on_demand must be a YAML boolean")
     return config
