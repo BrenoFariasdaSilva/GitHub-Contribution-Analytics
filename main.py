@@ -294,10 +294,12 @@ def export_reports(args: argparse.Namespace) -> None:
     reuse = config["incremental_exports"] and not getattr(args, "fresh", False)
     version = code_version(ROOT)
     manifests = ROOT / "data" / "cache" / "exports"
-    for index, (tab, repositories) in enumerate(tabs.items(), 1):
+
+    def export_tab(index, tab, repositories, scoped):
+        """Write one isolated tab and return its complete report paths."""
+        paths = []
         progress = partial(print, f"[Export {index}/{len(tabs)}] {tab}:", flush=True)
         started = perf_counter()
-        scoped = scope_data(commits, files, loc, metadata, repositories)
         output = tab_export_dir(ROOT, config, tab)
         key = hashlib.sha256(str(output).encode()).hexdigest()
         signature = group_signature(scoped, version, identity.title, identity.slug, config, str(start), str(end))
@@ -315,6 +317,14 @@ def export_reports(args: argparse.Namespace) -> None:
                 reuse=reuse, progress=progress,
             ))
         progress(f"finished tab in {perf_counter() - started:.1f}s")
+        return paths
+
+    jobs = [(index, tab, repositories, scope_data(commits, files, loc, metadata, repositories))
+            for index, (tab, repositories) in enumerate(tabs.items(), 1)]
+    with ThreadPoolExecutor(max_workers=min(2, len(jobs))) as pool:
+        futures = [pool.submit(export_tab, *job) for job in jobs]
+        for future in futures:
+            paths.extend(future.result())
     if "tabs" in config:
         progress = partial(print, flush=True)
         with timed_stage(progress, "cross-project comparison exports"):

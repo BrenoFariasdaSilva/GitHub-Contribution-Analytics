@@ -222,3 +222,11 @@ def test_sqlite_checkpoint_merge_preserves_namespace(tmp_path):
     assert store.read() == {"a": 1, "b": 2}
     assert not SQLiteCache(store.path, "pull:r", "two").merge({"c": 3})
     assert store.read() == {"a": 1, "b": 2}
+
+
+def test_parallel_tab_paths_are_isolated(tmp_path):
+    """Even similar tab names resolve to independent export directories."""
+    from contribution_analytics.workspaces import tab_export_dir
+
+    config = {"tabs": {"a/b": {}, "a-b": {}}}
+    assert tab_export_dir(tmp_path, config, "a/b") != tab_export_dir(tmp_path, config, "a-b")
