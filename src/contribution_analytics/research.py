@@ -9,6 +9,7 @@ import pandas as pd
 
 from contribution_analytics.actions import action_metrics
 from contribution_analytics.anomalies import churn_anomalies
+from contribution_analytics.bus_factor import bus_factor
 from contribution_analytics.change_size import change_sizes
 from contribution_analytics.code_quality import quality_functions, quality_summary
 from contribution_analytics.collaboration import review_network, shared_files
@@ -57,6 +58,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('bus_factor', 'Codebase bus factor', 'Code Ownership',
+               'Minimum ranked owners whose attributed surviving lines reach 50% of measured lines.',
+               'Current committed default ref; proxy for knowledge risk; ignores date, author and bot filters.',
+               bus_factor,
+               requires=('ownership_enabled',), source='Git',
+               coverage_key='ownership', chart=('repo', 'bus_factor_50')),
     MetricSpec("classified_loc", "Current file categories", "Lines of Code",
                "Physical LoC and distinct paths by heuristic file class.",
                "Current readable tracked files; selected repository scope", classified_loc,
