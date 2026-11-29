@@ -211,3 +211,14 @@ def test_blob_cache_is_bounded_and_scoped(tmp_path):
         assert reader.read(oid) == b"hello"
         assert reader.read(oid) == b"hello" and reader.bytes_used == 5
     assert reader.bytes_used == 0 and not reader.cached
+
+
+def test_sqlite_checkpoint_merge_preserves_namespace(tmp_path):
+    """Incremental checkpoints preserve previous keys and reject incompatible identities."""
+    from contribution_analytics.sqlite_cache import SQLiteCache
+
+    store = SQLiteCache(tmp_path / "cache.sqlite3", "pull:r", "one")
+    assert store.replace({"a": 1}) and store.merge({"b": 2})
+    assert store.read() == {"a": 1, "b": 2}
+    assert not SQLiteCache(store.path, "pull:r", "two").merge({"c": 3})
+    assert store.read() == {"a": 1, "b": 2}

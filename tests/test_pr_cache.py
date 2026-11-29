@@ -84,3 +84,23 @@ def test_checkpoint_preserves_unvisited_entries(tmp_path):
     cache = PullCache(path, "repo/name", "auth", 1)
     assert cache.get(first, now) == row
     assert cache.get(second, now) == row
+
+
+def test_sqlite_dirty_checkpoints_and_final_prune(tmp_path):
+    """Dirty checkpoint batches preserve earlier PRs and final publication removes obsolete entries."""
+    first, second = snapshot()["pulls"]["records"]
+    path, database = tmp_path / "pulls.json", tmp_path / "cache.sqlite3"
+    row = {"additions": 2, "deletions": 1, "review_state": "available", "reviewer_logins": [],
+           "detail_collected_at": datetime.now(timezone.utc).isoformat()}
+    cache = PullCache(path, "org/repo", "auth", 168, database=database)
+    cache.put(first, row)
+    assert cache.checkpoint()
+    cache.put(second, row)
+    assert cache.checkpoint()
+    reopened = PullCache(path, "org/repo", "auth", 168, database=database)
+    assert reopened.get(first, datetime.now(timezone.utc)) == row
+    assert reopened.get(second, datetime.now(timezone.utc)) == row
+    cache = PullCache(path, "org/repo", "auth", 168, database=database, fresh=True)
+    cache.put(second, row)
+    assert cache.save()
+    assert PullCache(path, "org/repo", "auth", 168, database=database).get(first, datetime.now(timezone.utc)) is None

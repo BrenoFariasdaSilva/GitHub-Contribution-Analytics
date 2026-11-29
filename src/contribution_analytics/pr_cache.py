@@ -30,6 +30,8 @@ class PullCache:
         existing = self.store.read() if self.store and not fresh else None
         self.saved = (existing if existing is not None else read_cache(self.path, self.signature)) if not fresh else {}
         self.records: dict = {}
+        self.dirty: dict = {}
+        self.checkpointed = False
         self.misses: Counter[str] = Counter()
         self.disabled_reason = ("fresh refresh" if fresh else "cache disabled" if not hours else
                                 "authentication scope unavailable" if not auth_scope else None)
@@ -70,10 +72,19 @@ class PullCache:
         key = revision(pr)
         if self.path is not None and key is not None and complete(row):
             self.records[str(pr["number"])] = {"revision": key, "row": row}
+            self.dirty[str(pr["number"])] = self.records[str(pr["number"])]
 
     def checkpoint(self) -> bool:
         """Retain unvisited entries during an interrupted refresh, without publishing metrics."""
-        return self.persist({**self.saved, **self.records})
+        combined = {**self.saved, **self.records}
+        if self.store:
+            success = (self.store.merge(self.dirty) if self.checkpointed else self.store.replace(combined))
+            if success:
+                self.checkpointed = True
+                self.dirty.clear()
+                return True
+            self.checkpointed = False
+        return write_cache(self.path, self.signature, combined)
 
     def save(self) -> bool:
         """Prune removed or inaccessible PRs and persist successful current observations."""

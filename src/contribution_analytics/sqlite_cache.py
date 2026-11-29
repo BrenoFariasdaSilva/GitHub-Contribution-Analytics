@@ -50,6 +50,22 @@ class SQLiteCache:
         except (OSError, sqlite3.Error, ValueError):
             return None
 
+    def merge(self, records: dict) -> bool:
+        """Upsert a batch under the same identity; never merge incompatible namespaces."""
+        try:
+            with closing(self.connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                marker = db.execute("SELECT signature FROM cache_namespaces WHERE namespace=?",
+                                    (self.namespace,)).fetchone()
+                if marker != (self.signature,):
+                    return False
+                db.executemany("INSERT OR REPLACE INTO cache_records VALUES (?, ?, ?, ?)",
+                               ((self.namespace, self.signature, str(k), json.dumps(v, separators=(",", ":")))
+                                for k, v in records.items()))
+            return True
+        except (OSError, sqlite3.Error, ValueError, TypeError):
+            return False
+
     def replace(self, records: dict) -> bool:
         """Replace one namespace atomically, including pruning removed entries."""
         try:
