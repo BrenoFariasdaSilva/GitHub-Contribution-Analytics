@@ -56,6 +56,7 @@ from contribution_analytics.performance import PerformanceRun, recent_performanc
 from contribution_analytics.privacy import public_metadata
 from contribution_analytics.project_overlap import project_overlap
 from contribution_analytics.research import SPECS, MetricContext, definitions, history_coverage, table_state
+from contribution_analytics.research_charts import research_figure
 from contribution_analytics.rework import historical_sizes, provenance_data, recent_rework, rework_hotspots
 from contribution_analytics.snapshots import exclusive_lock, snapshot_path
 from contribution_analytics.startup_policy import source_signature
@@ -1278,7 +1279,10 @@ def render_research_metrics() -> None:
             top = table.nlargest(50, "shared_files")
             chart(px.bar(top, x="shared_files", y="contributor_a", color="contributor_b", facet_col="repo",
                          orientation="h"), spec.title)
-        if spec.chart and all(col in table for col in spec.chart):
+        special_figure = research_figure(spec.key, table)
+        if special_figure is not None:
+            chart(special_figure, spec.title)
+        elif spec.chart and all(col in table for col in spec.chart):
             x, y = spec.chart
             if spec.key == "kaplan_meier":
                 chart(px.line(table, x=x, y=y, color="repo", line_shape="hv", hover_data=["at_risk", "removed",
