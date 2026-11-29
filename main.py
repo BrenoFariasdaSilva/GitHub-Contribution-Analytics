@@ -6,7 +6,7 @@ import argparse
 import hashlib
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 from time import perf_counter
@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from contribution_analytics.actions import collect_actions
 from contribution_analytics.advanced_exports import advanced_tables, export_tables, full_history_period
+from contribution_analytics.blob_reader import BlobReader, shareable_blobs
 from contribution_analytics.branding import resolve_branding
 from contribution_analytics.code_quality import collect_quality
 from contribution_analytics.comparison import compare_tabs
@@ -102,21 +103,25 @@ def collect_local(name, item, repository, config, cache_key, cache_status, fresh
         meta["cache_status"] = cache_status
     with timed_stage(progress, "current tracked lines of code", scope="repo:" + name):
         repo_loc = current_loc(name, repository, config)
-    with timed_stage(progress, "line provenance and rework", scope="repo:" + name):
-        if config["rework_enabled"] and str(cache_status).startswith("stale"):
-            meta["rework"] = {"state": "unavailable",
-                              "reason": "Remote history is stale; refresh before collecting."}
-        else:
-            meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
-                                            progress=progress, fresh=fresh)
-    with timed_stage(progress, "code ownership", scope="repo:" + name):
-        meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
-                                               progress=progress, fresh=fresh)
-    with timed_stage(progress, "Python static code quality", scope="repo:" + name):
-        meta["quality"] = collect_quality(
-            repository, config, progress=progress,
-            cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
-            fresh=fresh)
+    # Share only immutable objects during this run, never across runs or working-tree LOC.
+    reader_context = (BlobReader(repository, max_bytes=32 * 1024 * 1024)
+                      if shareable_blobs(repository) else nullcontext(None))
+    with reader_context as reader:
+        with timed_stage(progress, "line provenance and rework", scope="repo:" + name):
+            if config["rework_enabled"] and str(cache_status).startswith("stale"):
+                meta["rework"] = {"state": "unavailable",
+                                  "reason": "Remote history is stale; refresh before collecting."}
+            else:
+                meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
+                                                progress=progress, fresh=fresh, reader=reader)
+        with timed_stage(progress, "code ownership", scope="repo:" + name):
+            meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
+                                                   progress=progress, fresh=fresh, reader=reader)
+        with timed_stage(progress, "Python static code quality", scope="repo:" + name):
+            meta["quality"] = collect_quality(
+                repository, config, progress=progress,
+                cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
+                fresh=fresh, reader=reader)
     return repo_commits, repo_files, repo_loc, meta
 
 

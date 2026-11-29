@@ -196,3 +196,18 @@ def test_incremental_blame_matches_porcelain(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ownership, "porcelain_counts", unexpected)
     assert blame_counts(tmp_path, "HEAD", source.name, {}) == expected
+
+
+def test_blob_cache_is_bounded_and_scoped(tmp_path):
+    """Blob bytes are reused only inside a reader and released when it closes."""
+    import subprocess
+
+    from contribution_analytics.blob_reader import BlobReader
+
+    subprocess.run(["git", "-C", str(tmp_path), "init"], check=True, capture_output=True)
+    oid = subprocess.check_output(["git", "-C", str(tmp_path), "hash-object", "-w", "--stdin"],
+                                  input=b"hello").decode().strip()
+    with BlobReader(tmp_path, max_bytes=5) as reader:
+        assert reader.read(oid) == b"hello"
+        assert reader.read(oid) == b"hello" and reader.bytes_used == 5
+    assert reader.bytes_used == 0 and not reader.cached

@@ -24,3 +24,14 @@ def test_batch_blob_reader(tmp_path):
             reader.read("0" * len(ids[0]))
         assert reader.read(ids[0]) == contents[0]
     assert reader.process is None
+
+
+def test_shared_reader_rejects_replacement_policy(tmp_path, monkeypatch):
+    """Repository object replacement prevents sharing raw blobs by immutable hash."""
+    from contribution_analytics.blob_reader import shareable_blobs
+
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    monkeypatch.delenv("GIT_REPLACE_REF_BASE", raising=False)
+    assert shareable_blobs(tmp_path)
+    monkeypatch.setenv("GIT_REPLACE_REF_BASE", "refs/custom/")
+    assert not shareable_blobs(tmp_path)

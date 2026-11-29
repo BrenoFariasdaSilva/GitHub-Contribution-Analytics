@@ -1,17 +1,22 @@
 """Read committed Git blobs through one reusable, read-only subprocess."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+from collections import OrderedDict
 from pathlib import Path
 
 
 class BlobReader:
     """Lazily open git cat-file --batch; use the same bytes as individual blob reads."""
 
-    def __init__(self, repo: Path):
+    def __init__(self, repo: Path, *, max_bytes: int = 0):
         """Remember the repository without starting a process for an empty selection."""
         self.repo = repo
+        self.max_bytes = max_bytes
+        self.bytes_used = 0
+        self.cached: OrderedDict[str, bytes] = OrderedDict()
         self.process: subprocess.Popen | None = None
 
     def __enter__(self) -> BlobReader:
@@ -20,6 +25,8 @@ class BlobReader:
 
     def __exit__(self, exc_type, exc, traceback) -> None:
         """Close pipes and reap the child process."""
+        self.cached.clear()
+        self.bytes_used = 0
         if self.process is not None:
             self.process.__exit__(exc_type, exc, traceback)
             self.process = None
@@ -28,6 +35,9 @@ class BlobReader:
         """Request one immutable blob and consume precisely its framed binary response."""
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", oid):
             raise ValueError("Invalid Git blob ID")
+        if oid in self.cached:
+            self.cached.move_to_end(oid)
+            return self.cached[oid]
         if self.process is None:
             self.process = subprocess.Popen(
                 ["git", "-C", str(self.repo), "cat-file", "--batch"],
@@ -47,6 +57,12 @@ class BlobReader:
             raw = process.stdout.read(size)
             if len(raw) != size or process.stdout.read(1) != b"\n":
                 raise ValueError("Truncated Git blob response")
+            if self.max_bytes and 0 < len(raw) <= self.max_bytes:
+                while self.cached and (self.bytes_used + len(raw) > self.max_bytes or len(self.cached) >= 4096):
+                    _, discarded = self.cached.popitem(last=False)
+                    self.bytes_used -= len(discarded)
+                self.cached[oid] = raw
+                self.bytes_used += len(raw)
             return raw
         except (OSError, ValueError):
             # A framing or pipe failure must never desynchronize a subsequent request.
@@ -70,3 +86,15 @@ def text_lines(raw: bytes) -> list[bytes]:
     except UnicodeDecodeError:
         return []
     return raw.splitlines(keepends=True)
+
+
+def shareable_blobs(repo: Path) -> bool:
+    """Check that object IDs are immutable under the repository's active replacement policy."""
+    if "GIT_REPLACE_REF_BASE" in os.environ:
+        return False
+    try:
+        result = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)", "refs/replace"],
+                                capture_output=True, check=True)
+        return not result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return False

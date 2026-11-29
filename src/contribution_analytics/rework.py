@@ -6,6 +6,7 @@ import json
 import subprocess
 from collections import Counter
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -85,7 +86,8 @@ def transitions(repo: Path, history: list, parent: str | None, batch_size: int =
 
 
 def collect_rework(repo: Path, config: dict, cache: Path,
-                   *, progress: Callable[[str], None] | None = None, fresh: bool = False) -> dict:
+                   *, progress: Callable[[str], None] | None = None, fresh: bool = False,
+                      reader: BlobReader | None = None) -> dict:
     """Incrementally replay first-parent text transitions; rebuild after history/config changes."""
     if not config.get("rework_enabled", False):
         return {"state": "disabled", "reason": "Enable rework_enabled and refresh analysis."}
@@ -116,7 +118,7 @@ def collect_rework(repo: Path, config: dict, cache: Path,
         offset = next((i + 1 for i, h in enumerate(history) if h[0] == parent), 0)
         if progress:
             progress(f"{offset}/{len(history)} first-parent commits cached; {len(history) - offset} to replay")
-        with BlobReader(repo) as reader:
+        with (nullcontext(reader) if reader is not None else BlobReader(repo)) as reader:
             for index, (sha, stamp, changes) in enumerate(transitions(repo, history[offset:], parent), offset + 1):
                 if progress and (index == offset + 1 or index % 25 == 0):
                     progress(f"first-parent commit {index}/{len(history)} ({sha[:12]})")

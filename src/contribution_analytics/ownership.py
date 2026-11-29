@@ -5,6 +5,7 @@ import re
 import subprocess
 from collections import Counter
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -107,7 +108,8 @@ def unchanged_paths(repo: Path, old: str, head: str) -> set[str] | None:
 
 
 def collect_ownership(repo: Path, config: dict, cache: Path,
-                      *, progress: Callable[[str], None] | None = None, fresh: bool = False) -> dict:
+                      *, progress: Callable[[str], None] | None = None, fresh: bool = False,
+                      reader: BlobReader | None = None) -> dict:
     """Reuse unchanged path attribution only across a proven single-parent history extension."""
     if not config.get("ownership_enabled", False):
         return {"state": "disabled", "reason": "Enable ownership_enabled."}
@@ -131,7 +133,7 @@ def collect_ownership(repo: Path, config: dict, cache: Path,
                 progress("using cached blame attribution for unchanged head and settings")
             return result
         rows, entries, failures, reused, computed = [], {}, 0, 0, 0
-        with BlobReader(repo) as reader:
+        with (nullcontext(reader) if reader is not None else BlobReader(repo)) as reader:
             for index, (mode, oid, path) in enumerate(tracked_blobs(repo, head), 1):
                 if progress and (index == 1 or index % 100 == 0):
                     progress(f"blame: scanned {index} tracked blobs")

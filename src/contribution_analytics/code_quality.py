@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def python_complexity(text: str) -> list[dict]:
 
 
 def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None] | None = None,
-                    cache: Path | None = None, fresh: bool = False) -> dict:
+                    cache: Path | None = None, fresh: bool = False, reader: BlobReader | None = None) -> dict:
     """Read committed Python blobs, record coverage, and store only derived observations."""
     if not config.get("code_quality_enabled", False):
         return {"state": "disabled", "reason": "Enable code_quality_enabled."}
@@ -68,7 +69,7 @@ def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None]
         saved = {} if fresh else read_cache(cache, signature)
         measured = {}
         reused = 0
-        with BlobReader(repo) as reader:
+        with (nullcontext(reader) if reader is not None else BlobReader(repo)) as reader:
             for index, (_, oid, path) in enumerate(tracked_blobs(repo, head), 1):
                 if progress and (index == 1 or index % 100 == 0):
                     progress(f"Python quality: scanned {index} tracked blobs")
