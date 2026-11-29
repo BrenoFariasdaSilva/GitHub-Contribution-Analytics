@@ -91,7 +91,7 @@ def analyze(args: argparse.Namespace) -> None:
 
 
 def analyze_repository(index: int, total: int, name: str, item: dict, config: dict,
-                       status: dict, auth_scope: str | None, fresh: bool):
+                       status: dict, auth_scope: str | None, fresh: bool, optimized: bool = False):
     """Collect one isolated repository with its own caches and progress prefix."""
     progress = partial(print, f"[{index}/{total}] {name}:", flush=True)
     started = perf_counter()
@@ -139,7 +139,8 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
                                             cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
                                             cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
                                             database=ROOT / "data" / "cache" / "analytics.sqlite3",
-                                            batch_size=0 if fresh else config["github_graphql_batch_size"],
+                                            batch_size=(0 if fresh and not optimized
+                                                        else config["github_graphql_batch_size"]),
                                             fresh=fresh)
     with timed_stage(progress, "GitHub Actions", scope="repo:" + name):
         meta["actions"] = collect_actions(
@@ -187,7 +188,8 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     configure_http_cache(ROOT / "data" / "cache" / "analytics.sqlite3", auth_scope,
                          config["github_conditional_requests"], getattr(args, "fresh", False))
     jobs = [(index, len(selected), name, repositories[name], config, status, auth_scope,
-             getattr(args, "fresh", False)) for index, name in enumerate(selected, 1)]
+             getattr(args, "fresh", False), getattr(args, "optimized", False))
+            for index, name in enumerate(selected, 1)]
     workers = min(config["repository_workers"], len(jobs))
     print(f"Analyzing {len(jobs)} repositories with {workers} worker(s); "
           f"global API concurrency {config['github_global_max_concurrency']}", flush=True)
@@ -346,6 +348,7 @@ def main() -> None:
     analyze_parser = actions.add_parser("analyze", help="Analyze configured Git repositories")
     analyze_parser.add_argument("--repo", default="all", help="Configured repository name or 'all'")
     analyze_parser.add_argument("--fresh", action="store_true", help="Bypass reusable collector caches")
+    analyze_parser.add_argument("--optimized", action="store_true", help="Allow GraphQL during fresh analysis")
     analyze_parser.set_defaults(func=analyze)
     export_parser = actions.add_parser("export", help="Create CSV, JSON, and HTML exports")
     export_parser.add_argument("--all", action="store_true", help="Export all available report formats")

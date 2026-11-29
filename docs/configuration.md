@@ -42,3 +42,9 @@ check per-repository coverage, authentication and history completeness when data
 
 Configuration / Data Sources lists configured capabilities; Project Comparison and Export Reports
 also display the required settings when their optional metrics are disabled.
+
+### Uncached optimized collection
+
+`make refresh-fast` bypasses persisted observations and rebuilds reports while allowing GraphQL
+PR enrichment. `make analyze-fresh-fast` performs only collection. `make refresh` retains the
+REST reference path. All modes populate enabled caches; no metric or history scope is reduced.

@@ -87,3 +87,20 @@ def test_launch_server_timing(monkeypatch, capsys):
     monkeypatch.setattr(bootstrap.subprocess, "Popen", launch)
     bootstrap.launch_dashboard("python", perf_counter())
     assert "total command-to-server time:" in capsys.readouterr().out
+
+
+def test_optimized_fresh_pipeline_passes_bypass_and_graphql(monkeypatch):
+    """The optimized cold mode bypasses caches for both analysis and exports."""
+    import sys
+
+    calls = []
+    monkeypatch.setattr(sys, "argv", ["bootstrap.py", "run", "--fresh-fast"])
+    monkeypatch.setattr(bootstrap, "venv_python", lambda: "venv-python")
+    monkeypatch.setattr(bootstrap, "install_packages", lambda *a, **kw: None)
+    monkeypatch.setattr(bootstrap, "run", lambda *args: calls.append(args))
+    monkeypatch.setattr(bootstrap, "launch_dashboard", lambda *_: None)
+    bootstrap.main()
+    analyze = next(call for call in calls if "analyze" in call)
+    export = next(call for call in calls if "export" in call)
+    assert analyze[-2:] == ("--fresh", "--optimized")
+    assert export[-1] == "--fresh"

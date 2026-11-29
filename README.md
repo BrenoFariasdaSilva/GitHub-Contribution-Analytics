@@ -299,7 +299,10 @@ With Python 3.12+ and GNU Make installed:
 make
 ```
 
-`make` is equivalent to `make run`. It refreshes repositories and mutable GitHub observations, reuses eligible collector caches, generates reports and starts Streamlit. With `startup_mode: stale_while_revalidate`, a compatible previously published generation is served immediately while a supervised local worker performs analysis and exports. The first run, changed source policy or unverifiable/changed GitHub authentication uses synchronous startup. The dashboard shows refresh status and reloads after atomic analysis publication; reports may finish afterward. Closing the server stops its owned worker. For a quick reopening without any refresh, use `make serve`; for reports from existing processed data, use `make export-cached`. Use `make refresh` to bypass persistent collector caches and launch with newly calculated reports. The first run after an upgrade or cache invalidation may remain expensive.
+`make` is equivalent to `make run`. It refreshes repositories and mutable GitHub observations, reuses eligible collector caches, generates reports and starts Streamlit. With `startup_mode: stale_while_revalidate`, a compatible previously published generation is served immediately while a supervised local worker performs analysis and exports. The first run, changed source policy or unverifiable/changed GitHub authentication uses synchronous startup. The dashboard shows refresh status and reloads after atomic analysis publication; reports may finish afterward. Closing the server stops its owned worker. For a quick reopening without any refresh, use `make serve`; for reports from existing processed data, use `make export-cached`. Use `make refresh` to bypass persistent collector caches and launch with newly calculated reports. Use `make refresh-fast` for an uncached run with GraphQL batching enabled by `github_graphql_batch_size`;
+`make refresh` remains the uncached REST reference. Both recompute all enabled metrics, regenerate reports,
+and populate the configured caches. For analysis only, use `make analyze-fresh-fast`. The first run after an
+upgrade or cache invalidation may remain expensive.
 
 Startup output reports dependency checks, per-repository collector durations, cache hits/misses, per-tab export durations and total time through Streamlit's server-ready announcement. With `performance_history_enabled: true`, these stage timings and API operation counters are retained locally; view them with `make performance` or Configuration / Data Sources. CLI pagination counts as one scheduler operation rather than an exact count of HTTP requests. The first successful dashboard script completion is reported separately; this is not a measurement of browser painting. Timing begins in the bootstrap process, excluding negligible Make/process startup overhead.
 
@@ -407,7 +410,9 @@ Run Make commands from the application root:
 | `make install` | Prepare the environment and check dependencies |
 | `make analyze` | Refresh all configured repositories, reusing eligible collector caches |
 | `make analyze-fresh` | Analyze all repositories without reusing collector caches |
-| `make refresh` | Full collector refresh, reports and dashboard launch |
+| `make refresh` | Uncached REST collector refresh, reports and dashboard launch |
+| `make refresh-fast` | Uncached optimized collector refresh using GraphQL when configured; reports and dashboard |
+| `make analyze-fresh-fast` | Uncached optimized collector refresh without reports or dashboard |
 | `make serve` | Launch with existing processed data; no installation, collection or export |
 | `make export-cached` | Generate reports from existing processed data without collection |
 | `make export` | Refresh analysis and generate reports |

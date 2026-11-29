@@ -237,7 +237,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "run", "serve", "check-chrome", "ensure-chrome"])
     parser.add_argument("--fresh", action="store_true", help="Bypass persisted collector caches during run")
+    parser.add_argument("--fresh-fast", action="store_true", help="Uncached collection with GraphQL")
     args = parser.parse_args()
+    if args.fresh_fast:
+        if args.fresh or args.action != "run":
+            parser.error("--fresh-fast applies only to run and excludes --fresh")
+        args.fresh = True
     if args.fresh and args.action not in {"run", "ensure-chrome"}:
         parser.error("--fresh applies to run or ensure-chrome only")
     if sys.version_info < (3, 12):
@@ -279,7 +284,8 @@ def main() -> None:
             return
         with stage("repository analysis"):
             command = ("--fresh",) if args.fresh else ()
-            run(python, setup, "run", python, "main.py", "analyze", "--repo", "all", *command)
+            optimized = ("--optimized",) if args.fresh_fast else ()
+            run(python, setup, "run", python, "main.py", "analyze", "--repo", "all", *command, *optimized)
         with stage("report generation"):
             run(python, setup, "run", python, "main.py", "export", "--all", *command)
         print("[Startup] Starting Streamlit server", flush=True)
