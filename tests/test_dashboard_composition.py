@@ -40,3 +40,8 @@ def test_maintainability_and_technical_debt_page():
 def test_software_delivery_performance_page():
     """Verify software delivery performance page."""
     assert 'Software Delivery Performance' in DASHBOARDS
+
+
+def test_ci_performance_and_reliability_page():
+    """Verify ci performance and reliability page."""
+    assert 'CI Performance and Reliability' in DASHBOARDS

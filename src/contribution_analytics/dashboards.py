@@ -78,4 +78,11 @@ DASHBOARDS: dict[str, Dashboard] = {
             'github_actions',
         ),
     ),
+    'CI Performance and Reliability': Dashboard(
+        'Retained latest-attempt workflow runs, not per-job/step data. Queue time is measured only for '
+        'first attempts; elapsed time is a proxy; no flaky-test inference. ',
+        (
+            'github_actions',
+        ),
+    ),
 }
