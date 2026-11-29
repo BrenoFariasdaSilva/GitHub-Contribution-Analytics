@@ -12,6 +12,9 @@ from pathlib import Path
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.setup_cache import browser_signature, mark, verified  # noqa: E402
 
 
 def run(*command: str) -> None:
@@ -19,8 +22,13 @@ def run(*command: str) -> None:
     subprocess.run(command, cwd=ROOT, check=True)
 
 
-def chrome(install: bool = False) -> bool:
+def chrome(install: bool = False, *, use_cache: bool = False) -> bool:
     """Verify PNG rendering with Kaleido; optionally install its supported browser."""
+    stamp = ROOT / "data" / "cache" / "setup" / "chrome.json"
+    signature = browser_signature()
+    if use_cache and verified(stamp, signature):
+        print("PNG renderer verification reused (same browser and renderer versions).", flush=True)
+        return True
     import plotly.graph_objects as go
 
     def probe() -> bool:
@@ -31,6 +39,7 @@ def chrome(install: bool = False) -> bool:
             return False
 
     if probe():
+        mark(stamp, signature)
         return True
     if install and os.environ.get("AUTO_INSTALL_CHROME", "1") != "0":
         approved = os.environ.get("CHROME_INSTALL_APPROVED") == "1"
@@ -43,7 +52,10 @@ def chrome(install: bool = False) -> bool:
                 kaleido.get_chrome_sync()
             except Exception:
                 print("Chrome download failed; install Chrome/Chromium manually or set BROWSER_PATH.")
-            return probe()
+            available = probe()
+            if available:
+                mark(stamp, browser_signature())
+            return available
     return False
 
 
@@ -81,15 +93,16 @@ def venv_python() -> str:
     return python
 
 
-def install_packages(python: str) -> None:
+def install_packages(python: str, *, fresh: bool = False) -> None:
     """Reuse satisfied requirements and check dependency consistency without querying PyPI."""
     requirements = str(ROOT / "requirements.txt")
     check = str(ROOT / "scripts" / "check_requirements.py")
-    if successful(python, check, requirements) and successful(python, "-m", "pip", "check"):
+    command = ("--fresh",) if fresh else ()
+    if successful(python, check, requirements, *command):
         print("Python requirements already satisfied; skipping pip installation.", flush=True)
         return
     run(python, "-m", "pip", "install", "--disable-pip-version-check", "--no-user", "-r", requirements)
-    run(python, "-m", "pip", "check")
+    run(python, check, requirements, "--fresh")
 
 
 def launch_dashboard(python: str, started: float) -> None:
@@ -191,12 +204,12 @@ def main() -> None:
     parser.add_argument("action", choices=["install", "run", "serve", "check-chrome", "ensure-chrome"])
     parser.add_argument("--fresh", action="store_true", help="Bypass persisted collector caches during run")
     args = parser.parse_args()
-    if args.fresh and args.action != "run":
-        parser.error("--fresh applies to run only")
+    if args.fresh and args.action not in {"run", "ensure-chrome"}:
+        parser.error("--fresh applies to run or ensure-chrome only")
     if sys.version_info < (3, 12):
         raise SystemExit("Python 3.12+ is required. Install it from https://www.python.org/downloads/.")
     if args.action.endswith("chrome"):
-        available = chrome(args.action == "ensure-chrome")
+        available = chrome(args.action == "ensure-chrome", use_cache=args.action == "ensure-chrome" and not args.fresh)
         print("PNG renderer available" if available else "PNG renderer unavailable; Chrome/Chromium required.")
         if not available and args.action == "check-chrome":
             raise SystemExit(1)
@@ -216,11 +229,14 @@ def main() -> None:
         run(sys.executable, setup, "config")
     with stage("Python virtual environment and requirements"):
         python = venv_python()
-        install_packages(python)
+        if args.fresh:
+            install_packages(python, fresh=True)
+        else:
+            install_packages(python)
     with stage("GitHub CLI check"):
         run(python, setup, "ensure-configured-gh")
     with stage("PNG renderer check"):
-        run(python, __file__, "ensure-chrome")
+        run(python, __file__, "ensure-chrome", *(("--fresh",) if args.fresh else ()))
     if args.action == "run":
         if not args.fresh and successful(python, str(ROOT / "scripts" / "startup_policy.py")):
             launch_during_refresh(python, started)

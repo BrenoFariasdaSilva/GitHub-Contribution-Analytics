@@ -46,7 +46,7 @@ def test_fresh_pipeline_passes_cache_bypass(monkeypatch):
     calls = []
     monkeypatch.setattr(sys, "argv", ["bootstrap.py", "run", "--fresh"])
     monkeypatch.setattr(bootstrap, "venv_python", lambda: "venv-python")
-    monkeypatch.setattr(bootstrap, "install_packages", lambda _: None)
+    monkeypatch.setattr(bootstrap, "install_packages", lambda *a, **kw: None)
     monkeypatch.setattr(bootstrap, "run", lambda *args: calls.append(args))
     monkeypatch.setattr(bootstrap, "launch_dashboard", lambda *_: None)
     bootstrap.main()
