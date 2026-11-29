@@ -1,5 +1,7 @@
 """Extract Git history and persist repository analysis snapshots."""
 
+# Security boundary: Git is a trusted PATH dependency; internal read-only commands use separate arguments.
+
 from __future__ import annotations
 
 import json
@@ -47,8 +49,8 @@ def run_git(repo: Path, *args: str, input_text: str | None = None) -> str:
     """Run a read-only Git command in a validated repository directory."""
     if not repo.is_dir():
         raise ValueError(f"Repository directory does not exist: {repo}")
-    completed = subprocess.run(
-        ["git", "-C", str(repo), *args],
+    completed = subprocess.run(  # noqa: S603
+        ["git", "-C", str(repo), *args],  # noqa: S607
         capture_output=True,
         text=True,
         encoding="utf-8",

@@ -1,5 +1,7 @@
 """Read committed Git blobs through one reusable, read-only subprocess."""
 
+# Security boundary: Git is a trusted PATH dependency; commands use fixed options and validated object IDs.
+
 from __future__ import annotations
 
 import os
@@ -40,8 +42,8 @@ class BlobReader:
             self.cached.move_to_end(oid)
             return self.cached[oid]
         if self.process is None:
-            self.process = subprocess.Popen(
-                ["git", "-C", str(self.repo), "cat-file", "--batch"],
+            self.process = subprocess.Popen(  # noqa: S603
+                ["git", "-C", str(self.repo), "cat-file", "--batch"],  # noqa: S607
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -97,8 +99,8 @@ def shareable_blobs(repo: Path) -> bool:
     if "GIT_REPLACE_REF_BASE" in os.environ:
         return False
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo), "for-each-ref", "--format=%(refname)", "refs/replace"],
+        result = subprocess.run(  # noqa: S603
+            ["git", "-C", str(repo), "for-each-ref", "--format=%(refname)", "refs/replace"],  # noqa: S607
             capture_output=True,
             check=True,
         )

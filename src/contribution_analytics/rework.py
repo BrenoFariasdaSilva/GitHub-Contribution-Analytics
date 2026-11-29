@@ -1,5 +1,7 @@
 """Opt-in first-parent line provenance; no source contents are persisted."""
 
+# Security boundary: Git is a trusted PATH dependency; blob IDs originate from Git tree objects.
+
 from __future__ import annotations
 
 import hashlib
@@ -29,7 +31,7 @@ def blob_lines(repo: Path, oid: str, mode: str) -> list[bytes]:
     """Read UTF-8 regular text blobs only; preserve newline boundaries and exact content."""
     if not mode.startswith("100"):
         return []
-    raw = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid], capture_output=True, check=True).stdout
+    raw = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid], capture_output=True, check=True).stdout  # noqa: S603, S607
     return text_lines(raw)
 
 

@@ -1,5 +1,7 @@
 """Read-only GitHub.com issue and pull request snapshots through GitHub CLI."""
 
+# Security boundary: Use the selected local gh executable and explicit argument vectors for read-only collection.
+
 from __future__ import annotations
 
 import hashlib
@@ -84,7 +86,7 @@ def gh_run(*args: str) -> subprocess.CompletedProcess[str]:
     env.pop("GH_DEBUG", None)
     env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
     with SCHEDULER.slot():
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603
             [gh_executable(ROOT) or "gh", *args],
             capture_output=True,
             text=True,

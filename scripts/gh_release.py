@@ -1,5 +1,7 @@
 """Install the official GitHub CLI release locally with checksum verification."""
 
+# Security boundary: Run only the official checksum-verified executable at its absolute temporary path.
+
 from __future__ import annotations
 
 import hashlib
@@ -120,7 +122,7 @@ def install_release(destination: Path) -> None:
             candidate = Path(directory) / destination.name
             candidate.write_bytes(executable)
             candidate.chmod(0o755)
-            result = subprocess.run([str(candidate), "--version"], capture_output=True, check=False, timeout=15)
+            result = subprocess.run([str(candidate), "--version"], capture_output=True, check=False, timeout=15)  # noqa: S603
             if result.returncode:
                 raise RuntimeError("Downloaded GitHub CLI executable failed its version check")
             os.replace(candidate, destination)

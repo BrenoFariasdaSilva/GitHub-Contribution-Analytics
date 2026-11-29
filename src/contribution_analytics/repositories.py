@@ -1,5 +1,7 @@
 """Managed full-history clones for URL-based analysis sources."""
 
+# Security boundary: Git is a trusted PATH dependency; remote URLs are validated and passed after -- when cloning.
+
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +19,7 @@ def git_available() -> bool:
     """Report whether a usable Git executable is on PATH."""
     if not shutil.which("git"):
         return False
-    return subprocess.run(["git", "--version"], capture_output=True, check=False).returncode == 0
+    return subprocess.run(["git", "--version"], capture_output=True, check=False).returncode == 0  # noqa: S603, S607
 
 
 def cache_path(name: str, url: str, root: Path) -> Path:
@@ -44,7 +46,7 @@ def _failure(stderr: str) -> str:
 def _git(*args: str, cwd: Path | None = None) -> str:
     """Execute Git without a shell, interactive credential prompts, or leaked stderr."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, errors="replace", env=env)
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, errors="replace", env=env)  # noqa: S603, S607
     if result.returncode:
         raise RuntimeError(_failure(result.stderr))
     return result.stdout.strip()

@@ -1,5 +1,7 @@
 """Resolve generic application identity from the application repository."""
 
+# Security boundary: Git is a trusted PATH dependency; the repository path is passed as a single argument.
+
 from __future__ import annotations
 
 import os
@@ -59,8 +61,8 @@ def filename_slug(value: str) -> str:
 
 def origin_url(root: Path) -> str | None:
     """Read this application's origin URL without using the caller's directory."""
-    completed = subprocess.run(
-        ["git", "-C", str(root), "remote", "get-url", "origin"],
+    completed = subprocess.run(  # noqa: S603
+        ["git", "-C", str(root), "remote", "get-url", "origin"],  # noqa: S607
         capture_output=True,
         text=True,
         encoding="utf-8",

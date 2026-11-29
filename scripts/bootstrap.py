@@ -1,5 +1,7 @@
 """Portable dependency setup and Make-independent application entry point."""
 
+# Security boundary: Invoke only the selected local interpreter, fixed setup commands, or owned worker process.
+
 from __future__ import annotations
 
 import argparse
@@ -26,7 +28,7 @@ STARTUP_EVENTS: list[tuple[str, float, str]] = []
 
 def run(*command: str) -> None:
     """Execute an argument vector and stop on failure."""
-    subprocess.run(command, cwd=ROOT, check=True)
+    subprocess.run(command, cwd=ROOT, check=True)  # noqa: S603
 
 
 def chrome(install: bool = False, *, use_cache: bool = False) -> bool:
@@ -107,7 +109,7 @@ def successful(*command: str) -> bool:
     """Test an existing dependency without downloading anything or printing noisy probe output."""
     try:
         return (
-            subprocess.run(
+            subprocess.run(  # noqa: S603
                 command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
             ).returncode
             == 0
@@ -151,7 +153,7 @@ def launch_dashboard(python: str, started: float) -> None:
     command = (python, "-m", "streamlit", "run", "app.py")
     # Streamlit prints the URL only after its HTTP server starts. Do not count process lifetime.
     launch_started = perf_counter()
-    with subprocess.Popen(
+    with subprocess.Popen(  # noqa: S603
         command,
         cwd=ROOT,
         env=env,
@@ -213,7 +215,7 @@ def stop_worker(process) -> None:
     if process.poll() is not None:
         return
     if os.name == "nt":
-        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)  # noqa: S603, S607
     else:
         with suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGTERM)
@@ -235,7 +237,7 @@ def launch_during_refresh(python: str, started: float) -> None:
         from project_setup import refresh_windows_path
 
         refresh_windows_path()
-    worker = subprocess.Popen([python, "scripts/refresh_worker.py"], cwd=ROOT, start_new_session=os.name != "nt")
+    worker = subprocess.Popen([python, "scripts/refresh_worker.py"], cwd=ROOT, start_new_session=os.name != "nt")  # noqa: S603
     try:
         launch_dashboard(python, started)
     finally:

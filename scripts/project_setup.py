@@ -1,5 +1,7 @@
 """Cross-platform project setup tasks used before the virtual environment exists."""
 
+# Security boundary: Execute the explicitly selected local tool or user-approved package manager without a shell.
+
 from __future__ import annotations
 
 import argparse
@@ -17,7 +19,7 @@ def git_available() -> bool:
     """Check that Git can actually run, not merely that a path exists."""
     executable = shutil.which("git")
     return bool(
-        executable and subprocess.run([executable, "--version"], capture_output=True, check=False).returncode == 0
+        executable and subprocess.run([executable, "--version"], capture_output=True, check=False).returncode == 0  # noqa: S603
     )
 
 
@@ -112,7 +114,7 @@ def ensure_git(*, install: bool = True) -> None:
             raise RuntimeError("Git installation declined")
     if command[0] == "choco" and platform.system() == "Windows" and not windows_admin():
         raise RuntimeError("Chocolatey needs an administrator terminal; reopen one or use winget/Scoop")
-    result = subprocess.run(command, check=False)
+    result = subprocess.run(command, check=False)  # noqa: S603
     if result.returncode:
         raise RuntimeError(f"Git installation failed with exit code {result.returncode}")
     if platform.system() == "Windows":
@@ -140,7 +142,7 @@ def gh_available() -> bool:
     try:
         return bool(
             executable
-            and subprocess.run([executable, "--version"], capture_output=True, check=False, timeout=15).returncode == 0
+            and subprocess.run([executable, "--version"], capture_output=True, check=False, timeout=15).returncode == 0  # noqa: S603
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -233,7 +235,7 @@ def ensure_gh(*, install: bool = True) -> None:
         return
     approve_gh_install(f"GitHub CLI is missing. Proposed installation: {' '.join(command)}")
     try:
-        result = subprocess.run(command, check=False)
+        result = subprocess.run(command, check=False)  # noqa: S603
     except OSError:
         print("Warning: Could not start GitHub CLI installer")
     else:
@@ -296,7 +298,7 @@ def main() -> None:
     elif args.action == "gh-login":
         ensure_gh()
         raise SystemExit(
-            subprocess.run([gh_path() or "gh", "auth", "login", "--hostname", "github.com"], check=False).returncode
+            subprocess.run([gh_path() or "gh", "auth", "login", "--hostname", "github.com"], check=False).returncode  # noqa: S603
         )
     elif args.action == "config":
         destination = ROOT / "settings.yaml"
@@ -308,7 +310,7 @@ def main() -> None:
             raise RuntimeError("run requires a command")
         if platform.system() == "Windows":
             refresh_windows_path()
-        raise SystemExit(subprocess.run(args.command, check=False).returncode)
+        raise SystemExit(subprocess.run(args.command, check=False).returncode)  # noqa: S603
     else:
         for name in (".pytest_cache", ".ruff_cache"):
             shutil.rmtree(ROOT / name, ignore_errors=True)
