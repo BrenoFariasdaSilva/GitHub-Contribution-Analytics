@@ -68,4 +68,14 @@ DASHBOARDS: dict[str, Dashboard] = {
             'ownership_fragmentation',
         ),
     ),
+    'Software Delivery Performance': Dashboard(
+        'Published releases, PR merge time and retained workflow runs are delivery proxies. Production '
+        'deployments, change failure rate, recovery time and DORA lead time are not measured. ',
+        (
+            'release_cadence',
+            'pr_lifecycle',
+            'pr_review_lifecycle',
+            'github_actions',
+        ),
+    ),
 }

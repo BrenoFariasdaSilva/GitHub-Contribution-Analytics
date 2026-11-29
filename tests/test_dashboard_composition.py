@@ -35,3 +35,8 @@ def test_predictive_repository_analytics_page():
 def test_maintainability_and_technical_debt_page():
     """Verify maintainability and technical debt page."""
     assert 'Maintainability and Technical Debt' in DASHBOARDS
+
+
+def test_software_delivery_performance_page():
+    """Verify software delivery performance page."""
+    assert 'Software Delivery Performance' in DASHBOARDS
