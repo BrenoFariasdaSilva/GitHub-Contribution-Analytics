@@ -1,3 +1,5 @@
+"""Test actions ttl behavior."""
+
 from contribution_analytics import actions
 
 

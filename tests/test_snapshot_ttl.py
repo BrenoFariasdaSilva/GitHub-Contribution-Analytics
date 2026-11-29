@@ -1,3 +1,5 @@
+"""Test snapshot ttl behavior."""
+
 from datetime import datetime, timedelta, timezone
 
 from contribution_analytics import github

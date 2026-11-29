@@ -292,7 +292,7 @@ def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]
 
 
 def valid_sync_rows(records: list[dict]) -> bool:
-    """An incremental snapshot must contain stable identities and validated update timestamps."""
+    """Check that an incremental snapshot contains stable identities and validated update timestamps."""
     try:
         return all(
             type(r["id"]) is int and type(r["number"]) is int and timestamp(r["updated_at"], required=True)

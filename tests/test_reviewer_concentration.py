@@ -1,3 +1,5 @@
+"""Test reviewer concentration behavior."""
+
 from types import SimpleNamespace
 from unittest.mock import patch
 

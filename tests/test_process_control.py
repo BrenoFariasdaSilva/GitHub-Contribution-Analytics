@@ -1,3 +1,5 @@
+"""Test process control behavior."""
+
 from datetime import date
 from types import SimpleNamespace
 

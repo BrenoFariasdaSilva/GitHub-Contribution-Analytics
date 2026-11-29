@@ -1,3 +1,5 @@
+"""Test project overlap behavior."""
+
 from datetime import date
 
 import pandas as pd

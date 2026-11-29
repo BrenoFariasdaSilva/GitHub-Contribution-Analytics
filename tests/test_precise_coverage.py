@@ -1,3 +1,5 @@
+"""Test precise coverage behavior."""
+
 from datetime import date
 
 import pandas as pd

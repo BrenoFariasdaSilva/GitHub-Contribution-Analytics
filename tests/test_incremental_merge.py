@@ -1,3 +1,5 @@
+"""Test incremental merge behavior."""
+
 import random
 
 from contribution_analytics.github import merge_changed_records

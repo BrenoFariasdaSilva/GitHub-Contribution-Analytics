@@ -1,3 +1,5 @@
+"""Test contributor specialization behavior."""
+
 from types import SimpleNamespace
 
 import pandas as pd

@@ -1,3 +1,5 @@
+"""Test code age distribution behavior."""
+
 from datetime import date
 from types import SimpleNamespace
 

@@ -1,3 +1,5 @@
+"""Test pr size merge latency behavior."""
+
 from datetime import date
 from types import SimpleNamespace
 

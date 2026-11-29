@@ -1,3 +1,5 @@
+"""Render the local Streamlit contribution analytics dashboard."""
+
 from __future__ import annotations
 
 import hashlib

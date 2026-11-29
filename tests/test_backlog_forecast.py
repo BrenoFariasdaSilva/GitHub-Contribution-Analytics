@@ -1,3 +1,5 @@
+"""Test backlog forecast behavior."""
+
 from datetime import date
 from types import SimpleNamespace
 

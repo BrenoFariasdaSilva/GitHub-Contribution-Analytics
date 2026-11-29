@@ -1,3 +1,5 @@
+"""Test pr size review latency behavior."""
+
 from test_pr_size_merge_latency import pr_context
 
 from contribution_analytics.pr_size_review_latency import pr_size_review_latency

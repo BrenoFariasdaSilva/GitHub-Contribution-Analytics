@@ -1,3 +1,5 @@
+"""Calculate contribution metrics and apply dashboard filters."""
+
 from __future__ import annotations
 
 import json

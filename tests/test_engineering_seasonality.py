@@ -1,3 +1,5 @@
+"""Test engineering seasonality behavior."""
+
 from types import SimpleNamespace
 
 import pandas as pd

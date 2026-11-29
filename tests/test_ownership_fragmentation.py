@@ -1,3 +1,5 @@
+"""Test ownership fragmentation behavior."""
+
 from types import SimpleNamespace
 
 import pytest

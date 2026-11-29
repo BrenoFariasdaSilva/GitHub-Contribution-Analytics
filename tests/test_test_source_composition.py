@@ -1,3 +1,5 @@
+"""Test test source composition behavior."""
+
 from types import SimpleNamespace
 
 import pandas as pd

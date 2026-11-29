@@ -1,3 +1,5 @@
+"""Test bus factor behavior."""
+
 from types import SimpleNamespace
 
 from contribution_analytics.bus_factor import bus_factor

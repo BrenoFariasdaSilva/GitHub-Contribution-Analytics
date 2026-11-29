@@ -1,3 +1,5 @@
+"""Extract Git history and persist repository analysis snapshots."""
+
 from __future__ import annotations
 
 import json

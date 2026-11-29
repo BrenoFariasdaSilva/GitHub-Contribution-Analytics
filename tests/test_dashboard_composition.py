@@ -1,3 +1,5 @@
+"""Test dashboard composition behavior."""
+
 from contribution_analytics.dashboards import DASHBOARDS
 from contribution_analytics.research import SPECS
 

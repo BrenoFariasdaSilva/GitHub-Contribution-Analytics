@@ -1,3 +1,5 @@
+"""Test research charts behavior."""
+
 import pandas as pd
 
 from contribution_analytics.research_charts import research_figure
