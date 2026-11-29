@@ -45,3 +45,8 @@ def test_software_delivery_performance_page():
 def test_ci_performance_and_reliability_page():
     """Verify ci performance and reliability page."""
     assert 'CI Performance and Reliability' in DASHBOARDS
+
+
+def test_dependency_health_page():
+    """Verify dependency health page."""
+    assert 'Dependency Health' in DASHBOARDS

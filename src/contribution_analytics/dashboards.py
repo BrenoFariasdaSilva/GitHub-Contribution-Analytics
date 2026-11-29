@@ -85,4 +85,12 @@ DASHBOARDS: dict[str, Dashboard] = {
             'github_actions',
         ),
     ),
+    'Dependency Health': Dashboard(
+        'Inventory evidence only: no resolved package graph, version freshness, license or '
+        'vulnerability data. Files excluded in settings.yaml, including lockfiles, are not observable. '
+        'Missing evidence is not healthy. ',
+        (
+            'dependency_inventory',
+        ),
+    ),
 }
