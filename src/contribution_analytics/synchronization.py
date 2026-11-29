@@ -35,6 +35,13 @@ class SyncCache:
         except (KeyError, TypeError, ValueError):
             return None
 
+    def recent(self, minutes: int) -> dict | None:
+        """Return a bounded-age complete snapshot without advancing either reconciliation timestamp."""
+        previous = self.previous() if minutes > 0 else None
+        if previous and self.now - datetime.fromisoformat(previous["last_at"]) < timedelta(minutes=minutes):
+            return previous
+        return None
+
     def save(self, records: list[dict], previous: dict | None) -> bool:
         """Publish a complete successful synchronization with its original start timestamp."""
         if self.store is None:

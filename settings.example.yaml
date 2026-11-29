@@ -72,6 +72,8 @@ github_full_reconcile_hours: 168
 
 # Incremental issue/PR synchronization; full reconciliation bounds stale deletions.
 github_incremental_enabled: true
+# Opt-in: reuse a complete issue/PR snapshot for up to N minutes (0 = always refresh).
+github_snapshot_cache_minutes: 0
 
 # Revalidate compatible REST pages using ETag/Last-Modified.
 github_conditional_requests: true

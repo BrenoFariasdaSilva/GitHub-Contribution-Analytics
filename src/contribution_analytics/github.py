@@ -389,8 +389,13 @@ def merge_changed_records(previous: list[dict], changed: list[dict]) -> list[dic
 
 
 def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncCache, *,
-                     optimized: bool = False) -> dict:
+                     optimized: bool = False, cache_minutes: int = 0) -> dict:
     """Reconcile complete populations periodically and merge bounded update windows between them."""
+    recent = cache.recent(cache_minutes)
+    if recent is not None and valid_sync_rows(recent["records"]):
+        return {"state": "available", "reason": "Reused bounded-age API snapshot; no live refresh.",
+                "records": recent["records"], "full_reconciled_at": recent["full_at"],
+                "fetched_at": recent["last_at"]}
     previous = cache.previous()
     if previous is not None and valid_sync_rows(previous["records"]):
         try:
@@ -406,7 +411,8 @@ def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncC
             records = merge_changed_records(previous["records"], changed)
             cache.save(records, previous)
             return {"state": "available", "reason": "Incremental API snapshot; deletions/older changes "
-                    "reconciled periodically.", "records": records, "full_reconciled_at": previous["full_at"]}
+                    "reconciled periodically.", "records": records, "full_reconciled_at": previous["full_at"],
+                    "fetched_at": cache.now.isoformat()}
         except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
             pass  # Retry authoritatively rather than returning an incomplete update.
     records = None
@@ -427,7 +433,7 @@ def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncC
         cache.save(records, None)
     reason = "Complete GraphQL API snapshot." if source == "GraphQL" else "Complete API snapshot."
     return {"state": "available", "reason": reason, "records": records,
-            "full_reconciled_at": cache.now.isoformat()}
+            "full_reconciled_at": cache.now.isoformat(), "fetched_at": cache.now.isoformat()}
 
 
 def collect_github(
@@ -451,7 +457,8 @@ def collect_github(
                                   config.get("github_full_reconcile_hours", 168),
                                   enabled=config.get("github_incremental_enabled", False), fresh=fresh,
                                   policy=["bug-label-v1", patterns])
-                snapshot[kind] = synchronize_kind(identity, kind, patterns, cache, optimized=optimized)
+                snapshot[kind] = synchronize_kind(identity, kind, patterns, cache, optimized=optimized,
+                                                  cache_minutes=config.get("github_snapshot_cache_minutes", 0))
             except RuntimeError as error:
                 snapshot[kind] = {"state": "unavailable", "reason": str(error), "records": []}
             except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
@@ -472,7 +479,7 @@ def snapshot_data(
                     "reason": "Run analysis to collect GitHub data." if enabled else "Disabled in settings.yaml."}
         result = snapshot.get(kind, fallback)
         coverage.append({"repo": name, "github": snapshot.get("repository"), "state": result["state"],
-                         "reason": result["reason"], "fetched_at": snapshot.get("fetched_at"),
+                         "reason": result["reason"], "fetched_at": result.get("fetched_at", snapshot.get("fetched_at")),
                          "full_reconciled_at": result.get("full_reconciled_at")})
         if result["state"] == "available":
             records.extend({"repo": name, **row} for row in result["records"])

@@ -153,6 +153,9 @@ def load_config(path: str | Path) -> dict[str, Any]:
     reconcile = config.setdefault("github_full_reconcile_hours", 168)
     if type(reconcile) is not int or not 1 <= reconcile <= 720:
         raise ValueError("github_full_reconcile_hours must be an integer from 1 to 720")
+    snapshot_minutes = config.setdefault("github_snapshot_cache_minutes", 0)
+    if type(snapshot_minutes) is not int or not 0 <= snapshot_minutes <= 60:
+        raise ValueError("github_snapshot_cache_minutes must be an integer from 0 to 60")
     if type(config.setdefault("github_incremental_enabled", False)) is not bool:
         raise ValueError("github_incremental_enabled must be a YAML boolean")
     if type(config.setdefault("github_conditional_requests", False)) is not bool:
