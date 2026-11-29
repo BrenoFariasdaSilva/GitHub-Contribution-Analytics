@@ -12,8 +12,10 @@ def test_generic_package_imports() -> None:
     assert callable(git.analyze_repo)
 
 
-def test_cli_help_uses_dynamic_application_identity() -> None:
+def test_cli_help_uses_dynamic_application_identity(monkeypatch, tmp_path) -> None:
     """The CLI imports successfully and exposes its dynamic title."""
+    monkeypatch.setenv("CONTRIBUTION_ANALYTICS_DISPLAY_NAME", "Custom Analytics")
+    monkeypatch.setenv("CONTRIBUTION_ANALYTICS_CONFIG", str(tmp_path / "missing.yaml"))
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run([sys.executable, "main.py", "--help"], cwd=root, capture_output=True, text=True, check=True)
-    assert "GitHub Contribution Analytics" in result.stdout
+    assert "Custom Analytics local-first analytics" in result.stdout
