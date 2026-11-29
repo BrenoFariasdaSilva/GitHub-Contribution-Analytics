@@ -21,5 +21,6 @@ def test_composed_sections_do_not_render_configuration():
         dispatch = dispatch.orelse[0]
     assert "page == 'Configuration / Data Sources'" in branches
     assert "page in DASHBOARDS" in branches
-    titles = [node for node in branches["page in DASHBOARDS"] if isinstance(node, ast.Expr)]
-    assert ast.unparse(titles[0]) == "st.title(page)"
+    headings = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and ast.unparse(node.func) == "st.title"]
+    assert len(headings) == 1
+    assert ast.unparse(headings[0]) == "st.title(page_titles[page])"

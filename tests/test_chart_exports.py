@@ -2,7 +2,7 @@
 
 import plotly.graph_objects as go
 
-from contribution_analytics.charts import chart_identity, figure_bundle_signature, png_bytes
+from contribution_analytics.charts import chart_has_observations, chart_identity, figure_bundle_signature, png_bytes
 
 
 def test_chart_identity_separates_sections_tabs_and_punctuation():
@@ -43,3 +43,25 @@ def test_png_export_preserves_tall_figure_layout_with_resource_bound(monkeypatch
         assert png_bytes(figure) == b"png"
     assert [call["height"] for call in calls] == [1200, 2200, 3200]
     assert all(call["width"] == 2400 and call["scale"] == 2 for call in calls)
+
+
+def test_chart_empty_states_preserve_observed_zero_values():
+    """Suppress blank charts without treating a measured zero as missing data."""
+    for trace in (
+        go.Bar(x=["a"], y=[None]),
+        go.Scatter(x=[1], y=[None]),
+        go.Heatmap(z=[[None]]),
+        go.Pie(labels=["a"], values=[0]),
+        go.Treemap(labels=["a"], parents=[""], values=[0]),
+    ):
+        assert not chart_has_observations(go.Figure(trace))
+    assert not chart_has_observations(go.Figure())
+    for trace in (
+        go.Bar(x=["a"], y=[0]),
+        go.Bar(x=[0], y=["a"], orientation="h"),
+        go.Scatter(x=[1], y=[0]),
+        go.Heatmap(z=[[0]]),
+        go.Pie(labels=["a"], values=[1]),
+        go.Histogram(x=[0]),
+    ):
+        assert chart_has_observations(go.Figure(trace))

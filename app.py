@@ -31,6 +31,7 @@ from contribution_analytics.analytics import (
 from contribution_analytics.branding import resolve_branding
 from contribution_analytics.calendar_charts import commit_timing_figure, contribution_calendar
 from contribution_analytics.charts import (
+    chart_has_observations,
     chart_identity,
     configure_chart_colors,
     contributor_rank_bar,
@@ -195,34 +196,35 @@ def refresh_status() -> None:
 if CONFIG["startup_mode"] == "stale_while_revalidate":
     refresh_status()
 
-pages = [
-    "Overview",
-    "Contributions Calendar",
-    "Contributors",
-    "Git Commits",
-    "Lines of Code",
-    "Code Ownership",
-    "Pull Requests",
-    "Issues",
-    "Repository Comparison",
-    "Project Comparison",
-    "Languages",
-    "Files and Modules",
-    "Collaboration",
-    "Historical Trends",
-    "Data Explorer",
-    "Export Reports",
-    "Configuration / Data Sources",
-    "Repository Activity",
-    "Contributor Insights",
-    "Code Evolution",
-    "Churn & Rework",
-    "Commit Patterns",
-    "Metric Definitions",
-    "CI / CD",
-    "Code Quality",
-    *DASHBOARDS,
-]
+page_titles = {
+    "Overview": BRANDING.title,
+    "Contributions Calendar": "Project-derived activity calendar",
+    "Contributors": "Contributor comparison",
+    "Git Commits": "Git commits",
+    "Lines of Code": "Current codebase size vs historical churn",
+    "Code Ownership": "Code ownership",
+    "Pull Requests": "Pull Requests",
+    "Issues": "Issues",
+    "Repository Comparison": "Repository comparison",
+    "Project Comparison": "Project comparison",
+    "Languages": "Languages",
+    "Files and Modules": "Files and modules",
+    "Collaboration": "Collaboration",
+    "Historical Trends": "Historical trends",
+    "Data Explorer": "Data explorer",
+    "Export Reports": "Export reports",
+    "Configuration / Data Sources": "Configuration / data sources",
+    "Repository Activity": "Repository activity",
+    "Contributor Insights": "Contributor insights",
+    "Code Evolution": "Code evolution and churn",
+    "Churn & Rework": "Churn & Rework",
+    "Commit Patterns": "Commit patterns",
+    "Metric Definitions": "Metric definitions and coverage",
+    "CI / CD": "GitHub Actions reliability",
+    "Code Quality": "Static Python code quality",
+    **{name: name for name in DASHBOARDS},
+}
+pages = list(page_titles)
 available_repos = sorted(TABS[active_tab], key=str.casefold)
 available_people = sorted(commits.contributor.dropna().unique())
 url_page = st.query_params.get("page", "Overview")
@@ -315,9 +317,7 @@ def persist_navigation() -> None:
 
 
 with st.sidebar:
-    page = st.radio(
-        "Section", pages, index=pages.index(initial_page), key="page_selector", on_change=persist_page
-    )
+    page = st.radio("Section", pages, index=pages.index(initial_page), key="page_selector", on_change=persist_page)
     selected_repos = st.multiselect(
         "Repositories",
         available_repos,
@@ -346,8 +346,14 @@ with st.sidebar:
         key=filter_key("date_range_filter"),
         on_change=persist_navigation,
     )
-    if len(dates) != 2:
-        st.stop()
+
+
+if st.query_params.get("page") != page:
+    st.query_params["page"] = page
+st.title(page_titles[page])
+if len(dates) != 2:
+    st.info("Select both the start and end of the date range.")
+    st.stop()
 
 
 @st.cache_data(max_entries=24, show_spinner=False)
@@ -396,6 +402,9 @@ def cached_png(figure_json: str) -> bytes:
 
 def chart(fig, title: str) -> None:
     """Render a chart and offer PNG generation without blocking every dashboard rerun."""
+    if not chart_has_observations(fig):
+        st.info(f"{title}: no plottable observations in the selected scope.")
+        return
     style_chart(fig, title, plotly_theme())
     identity = chart_identity(active_tab, page, title)
     st.plotly_chart(fig, width="stretch", theme=None, key=f"chart-{identity}")
@@ -433,7 +442,8 @@ configure_chart_colors(plotly_theme())
 
 def add_figure(figures: list[tuple[str, object]], title: str, figure: object) -> None:
     """Apply common styling and retain a figure for ZIP export."""
-    figures.append((title, style_chart(figure, title, plotly_theme())))
+    if chart_has_observations(figure):
+        figures.append((title, style_chart(figure, title, plotly_theme())))
 
 
 def all_figures(
@@ -605,13 +615,13 @@ def all_figures(
         "Module activity hotspots",
         px.scatter(module, x="changes", y="contributors", size="changes", hover_name="directory"),
     )
-    add_figure(
-        figures,
-        "Contributor versus directory activity",
-        px.imshow(
-            pd.crosstab(files_data.contributor, files_data.directory), aspect="auto", color_continuous_scale="Viridis"
-        ),
-    )
+    matrix = pd.crosstab(files_data.contributor, files_data.directory)
+    if not matrix.empty:
+        add_figure(
+            figures,
+            "Contributor versus directory activity",
+            px.imshow(matrix, aspect="auto", color_continuous_scale="Viridis"),
+        )
     monthly = (
         commits_data.assign(month=period_strings(commits_data.author_date, "M"))
         .groupby("month", as_index=False)
@@ -643,8 +653,13 @@ with st.sidebar:
     st.caption("Core Git charts across the original local-data sections.")
     if st.button("Prepare core Git PNG assets (ZIP)", disabled=filtered.empty, width="stretch"):
         with st.spinner("Rendering high-resolution PNG assets…"):
-            st.session_state["assets_zip"] = build_assets_zip(filtered, filtered_files, filtered_loc)
-            st.session_state["assets_scope"] = asset_scope
+            try:
+                assets_zip = build_assets_zip(filtered, filtered_files, filtered_loc)
+            except (RuntimeError, ValueError) as error:
+                st.error(f"Core Git PNG export unavailable: {error}")
+            else:
+                st.session_state["assets_zip"] = assets_zip
+                st.session_state["assets_scope"] = asset_scope
     if st.session_state.get("assets_scope") == asset_scope and "assets_zip" in st.session_state:
         st.download_button(
             "Download core Git PNG assets (ZIP)",
@@ -736,7 +751,12 @@ def render_github(kind: str) -> None:
         col.metric(label, totals[state])
 
 
-if not selected_repos and page != "Project Comparison":
+if not selected_repos and page not in {
+    "Project Comparison",
+    "Configuration / Data Sources",
+    "Metric Definitions",
+    "Export Reports",
+}:
     st.warning("No repositories selected. Choose at least one repository to view analytics.")
     st.stop()
 
@@ -750,6 +770,10 @@ if filtered.empty and page not in {
     "Churn & Rework",
     "Project Comparison",
     "Code Ownership",
+    "Lines of Code",
+    "Languages",
+    "Files and Modules",
+    "Repository Comparison",
     "Metric Definitions",
     "Collaboration",
     "CI / CD",
@@ -785,7 +809,6 @@ def cached_project_overlap(version, tabs, start, end, humans, timezone, _frames)
 
 
 if page == "Overview":
-    st.title(BRANDING.title)
     values = summary(filtered, filtered_files, filtered_loc, TIMEZONE)
     cards = [
         ("Unique commits", values["commits"]),
@@ -819,7 +842,6 @@ if page == "Overview":
         "Contributors by commits and additions",
     )
 elif page == "Repository Activity":
-    st.title("Repository activity")
     frequency = st.segmented_control("Aggregation", {"D": "Daily", "W": "Weekly", "M": "Monthly"}, default="W")
     activity = activity_by_period(filtered, TIMEZONE, frequency or "W")
     st.caption(f"Author timestamps are grouped in {TIMEZONE}. A commit is not a measure of time spent programming.")
@@ -843,7 +865,6 @@ elif page == "Repository Activity":
         "Commit timing by weekday and hour",
     )
 elif page == "Contributor Insights":
-    st.title("Contributor insights")
     ranking = contributor_ranking(filtered).merge(
         filtered.groupby("contributor", as_index=False).agg(
             first=("author_date", "min"),
@@ -869,7 +890,6 @@ elif page == "Contributor Insights":
     chart(px.area(monthly, x="month", y="commits", color="contributor"), "Contributor activity over time")
     st.dataframe(ranking.sort_values("commits", ascending=False), width="stretch", hide_index=True)
 elif page == "Churn & Rework":
-    st.title("Churn & Rework")
     st.caption("Ordinary commit observations per repository; authored date; current physical LoC denominator.")
     if set(selected_repos) - {item["name"] for item in metadata if item.get("churn_schema") == 2}:
         st.warning("Refresh all repositories with make analyze to use exclusion-aware churn.")
@@ -1017,7 +1037,6 @@ elif page == "Churn & Rework":
         ]:
             st.download_button("Download " + label + " CSV", frame.to_csv(index=False), label.lower() + ".csv")
 elif page == "Code Evolution":
-    st.title("Code evolution and churn")
     st.caption("Historical churn is Git numstat activity, not a historical source-code size estimate.")
     monthly = activity_by_period(filtered, TIMEZONE, "M")
     chart(
@@ -1042,7 +1061,6 @@ elif page == "Code Evolution":
         "Most frequently changed files",
     )
 elif page == "Commit Patterns":
-    st.title("Commit patterns")
     conventional = (
         filtered.assign(category=filtered.commit_type.ne("nonconventional").map({True: "Conventional", False: "Other"}))
         .groupby("category", as_index=False)
@@ -1069,7 +1087,6 @@ elif page == "Commit Patterns":
             px.histogram(intervals, nbins=30, labels={"value": "Hours between commits"}), "Commit interval distribution"
         )
 elif page == "Contributions Calendar":
-    st.title("Project-derived activity calendar")
     st.caption("Not GitHub official contribution counting. Counts selected local Git authored commits.")
     calendar_years = localized_timestamps(filtered, TIMEZONE).dt.year
     year = st.selectbox("Year", sorted(calendar_years.unique(), reverse=True))
@@ -1081,7 +1098,6 @@ elif page == "Contributions Calendar":
     stats = contribution_streaks(daily, year, TIMEZONE)
     st.json(stats)
 elif page == "Contributors":
-    st.title("Contributor comparison")
     ranking = contributor_ranking(filtered).merge(
         filtered.groupby("contributor", as_index=False).agg(
             additions=("additions", "sum"),
@@ -1113,7 +1129,6 @@ elif page == "Contributors":
     )
     st.dataframe(ranking.sort_values("commits", ascending=False), width="stretch", hide_index=True)
 elif page == "Git Commits":
-    st.title("Git commits")
     by_type = filtered.groupby("commit_type", as_index=False).agg(commits=("sha", "nunique"))
     by_hour = commit_timing(filtered, TIMEZONE)
     chart(px.pie(by_type, names="commit_type", values="commits"), "Conventional commit types")
@@ -1138,7 +1153,6 @@ elif page == "Git Commits":
     )
     chart(px.bar(merge_data, x="category", y="commits"), "Merge versus ordinary commits")
 elif page == "Lines of Code":
-    st.title("Current codebase size vs historical churn")
     st.caption(
         "Current LoC derives from tracked working-tree files. Churn derives from non-merge Git numstat; "
         "they are different measures."
@@ -1171,14 +1185,11 @@ elif page == "Lines of Code":
         "Largest source directories",
     )
 elif page == "Code Ownership":
-    st.title("Code ownership")
     st.caption("Surviving-line attribution on the committed default ref is not architectural ownership.")
 elif page in {"Pull Requests", "Issues"}:
-    st.title(page)
     render_github("pulls" if page == "Pull Requests" else "issues")
     st.caption("For advanced PR review, bug-label, release and rework metrics, see Churn & Rework.")
 elif page == "Project Comparison":
-    st.title("Project comparison")
     st.caption("All repositories in chosen tabs; independent common dates and bot policy. Sidebar scope is ignored.")
     require_settings("Cross-project rework and survival", "rework_enabled")
     require_settings("Cross-project GitHub issue and PR activity", "github_enabled")
@@ -1251,41 +1262,41 @@ elif page == "Project Comparison":
     st.dataframe(overlap, hide_index=True)
     st.download_button("Download contributor overlap CSV", overlap.to_csv(index=False), "project_overlap.csv")
 elif page == "Repository Comparison":
-    st.title("Repository comparison")
     comparison = repository_comparison(filtered, filtered_loc, TIMEZONE)
-    chart(
-        px.bar(
-            comparison.melt(id_vars="repo", value_vars=["commits", "contributors", "loc", "churn"]),
-            x="variable",
-            y="value",
-            color="repo",
-            barmode="group",
-            color_discrete_map=color,
-        ),
-        "Repository comparison",
-    )
-    chart(
-        px.line(
-            filtered.assign(month=period_strings(filtered.author_date, "M"))
-            .groupby(["month", "repo"], as_index=False)
-            .agg(commits=("sha", "nunique")),
-            x="month",
-            y="commits",
-            color="repo",
-            color_discrete_map=color,
-        ),
-        "Repository activity",
-    )
-    st.dataframe(comparison, width="stretch", hide_index=True)
+    if comparison.empty:
+        st.info("No current tracked files or matching commits to compare.")
+    else:
+        chart(
+            px.bar(
+                comparison.melt(id_vars="repo", value_vars=["commits", "contributors", "loc", "churn"]),
+                x="variable",
+                y="value",
+                color="repo",
+                barmode="group",
+                color_discrete_map=color,
+            ),
+            "Repository comparison",
+        )
+        chart(
+            px.line(
+                filtered.assign(month=period_strings(filtered.author_date, "M"))
+                .groupby(["month", "repo"], as_index=False)
+                .agg(commits=("sha", "nunique")),
+                x="month",
+                y="commits",
+                color="repo",
+                color_discrete_map=color,
+            ),
+            "Repository activity",
+        )
+        st.dataframe(comparison, width="stretch", hide_index=True)
 elif page == "Languages":
-    st.title("Languages")
     chart(px.sunburst(filtered_loc, path=["repo", "language"], values="physical_loc"), "Current language composition")
     chart(
         px.histogram(filtered_files, x="language", color="contributor", barmode="stack"),
         "Historical file-change activity by language",
     )
 elif page == "Files and Modules":
-    st.title("Files and modules")
     hotspots = filtered_files.groupby(["repo", "path", "directory"], as_index=False).agg(
         commits=("sha", "nunique"), contributors=("contributor", "nunique")
     )
@@ -1301,7 +1312,6 @@ elif page == "Files and Modules":
         "Module activity hotspots",
     )
 elif page == "Collaboration":
-    st.title("Collaboration")
     matrix = pd.crosstab(filtered_files.contributor, filtered_files.directory)
     if not matrix.empty:
         chart(
@@ -1309,7 +1319,6 @@ elif page == "Collaboration":
         )
     st.caption("Shared files and review interactions describe collaboration, not productivity.")
 elif page == "Historical Trends":
-    st.title("Historical trends")
     monthly = (
         filtered.assign(month=period_strings(filtered.author_date, "M"))
         .groupby("month", as_index=False)
@@ -1319,7 +1328,6 @@ elif page == "Historical Trends":
     chart(px.line(monthly, x="month", y="cumulative_commits"), "Cumulative commits")
     chart(px.bar(monthly, x="month", y=["additions", "deletions"], barmode="group"), "Monthly code churn")
 elif page == "Data Explorer":
-    st.title("Data explorer")
     st.dataframe(filtered.sort_values("author_date", ascending=False), width="stretch", hide_index=True)
     st.download_button(
         "Download filtered commits CSV",
@@ -1328,13 +1336,10 @@ elif page == "Data Explorer":
         "text/csv",
     )
 elif page == "Code Quality":
-    st.title("Static Python code quality")
     st.caption("Python AST analysis of committed default-ref files. Other languages are not analyzed.")
 elif page == "CI / CD":
-    st.title("GitHub Actions reliability")
     st.caption("Latest retained run attempts; elapsed-time metrics are proxies, not job execution minutes.")
 elif page == "Metric Definitions":
-    st.title("Metric definitions and coverage")
     st.dataframe(definitions(), hide_index=True, width="stretch")
     st.caption("Coverage describes collected data, not developer performance. Review source coverage below.")
     st.dataframe(
@@ -1345,7 +1350,6 @@ elif page == "Metric Definitions":
     )
     st.dataframe(pd.DataFrame(feature_status(CONFIG)), hide_index=True)
 elif page == "Export Reports":
-    st.title("Export reports")
     require_settings("Rework, historical LoC, survival and hotspot exports", "rework_enabled")
     require_settings("GitHub issue and PR exports", "github_enabled")
     require_settings("PR details, reviews, bugs and releases exports", "github_enabled", "github_deep_enabled")
@@ -1366,7 +1370,6 @@ elif page == "Export Reports":
         hide_index=True,
     )
 elif page == "Configuration / Data Sources":
-    st.title("Configuration / data sources")
     if CONFIG["performance_history_enabled"]:
         st.subheader("Local performance history")
         recent = recent_performance(ROOT, 100)
@@ -1396,7 +1399,6 @@ elif page == "Configuration / Data Sources":
 
 
 elif page in DASHBOARDS:
-    st.title(page)
     st.caption(DASHBOARDS[page].description)
 
 

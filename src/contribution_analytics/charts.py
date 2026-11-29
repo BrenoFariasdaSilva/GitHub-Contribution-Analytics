@@ -8,6 +8,7 @@ import re
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -34,6 +35,36 @@ def png_bytes(figure: go.Figure) -> bytes:
     """Render a high-resolution PNG with a bounded height."""
     height = max(1200, min(3200, max(80 * len(figure.data) + 1000, figure.layout.height or 0)))
     return figure.to_image(format="png", width=2400, height=height, scale=2)
+
+
+def chart_has_observations(figure: go.Figure) -> bool:
+    """Distinguish genuinely empty figures from measured zero values."""
+    for trace in figure.data:
+        kind = trace.type
+        if kind in {"pie", "sunburst", "treemap"}:
+            values = pd.to_numeric(pd.Series(trace.values, dtype=object), errors="coerce").to_numpy(dtype=float)
+            if np.any(np.isfinite(values) & (values > 0)):
+                return True
+        elif kind == "heatmap":
+            if trace.z is not None and pd.notna(np.asarray(trace.z, dtype=object)).any():
+                return True
+        elif kind in {"bar", "histogram"}:
+            horizontal = trace.orientation == "h"
+            use_x = horizontal if kind == "bar" else not horizontal
+            values = trace.x if use_x else trace.y
+            if values is not None and pd.notna(np.asarray(values, dtype=object)).any():
+                return True
+        elif kind in {"scatter", "scattergl"}:
+            if (
+                trace.x is not None
+                and trace.y is not None
+                and any(pd.notna(x) and pd.notna(y) for x, y in zip(trace.x, trace.y, strict=False))
+            ):
+                return True
+        else:
+            # Preserve unfamiliar trace types rather than hiding them speculatively.
+            return True
+    return False
 
 
 def chart_identity(tab: str, section: str, title: str) -> str:
