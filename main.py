@@ -38,7 +38,7 @@ from contribution_analytics.github import (
 )
 from contribution_analytics.metrics import export_all
 from contribution_analytics.ownership import collect_ownership
-from contribution_analytics.performance import PerformanceRun, recent_performance
+from contribution_analytics.performance import PerformanceRun, recent_performance, repository_weights
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
 from contribution_analytics.rework import collect_rework
 from contribution_analytics.snapshots import exclusive_lock
@@ -212,16 +212,18 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     jobs = [(index, len(selected), name, repositories[name], config, status, auth_scope,
              getattr(args, "fresh", False), getattr(args, "optimized", False))
             for index, name in enumerate(selected, 1)]
+    weights = repository_weights(ROOT) if config["performance_history_enabled"] else {}
+    scheduled = sorted(jobs, key=lambda job: -weights.get(job[2], 0.0))
     workers = min(config["repository_workers"], len(jobs))
     print(f"Analyzing {len(jobs)} repositories with {workers} worker(s); "
           f"global API concurrency {config['github_global_max_concurrency']}", flush=True)
     with (ThreadPoolExecutor(max_workers=min(workers, 4)) as local_pool,
           ThreadPoolExecutor(max_workers=workers) as network_pool,
           ThreadPoolExecutor(max_workers=workers) as pool):
-        futures = [pool.submit(analyze_repository, *job, local_pool=local_pool, network_pool=network_pool)
-                   for job in jobs]
+        futures = {job[2]: pool.submit(analyze_repository, *job, local_pool=local_pool, network_pool=network_pool)
+                   for job in scheduled}
         # Preserve configuration order; no partially assembled dataset is published on failure.
-        results = [future.result() for future in futures]
+        results = [futures[job[2]].result() for job in jobs]
     for repo_commits, repo_files, repo_loc, meta in results:
         commits.append(repo_commits)
         files.append(repo_files)

@@ -59,3 +59,23 @@ def recent_performance(root: Path, limit: int = 100) -> list[dict]:
                 "ORDER BY id DESC LIMIT ?", (max(1, min(limit, 10000)),))]
     except (OSError, sqlite3.Error):
         return []
+
+
+def repository_weights(root: Path) -> dict[str, float]:
+    """Use the latest successful per-repository timing only as a scheduling hint."""
+    path = root / "data" / "cache" / "performance.sqlite3"
+    if not path.is_file():
+        return {}
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+            rows = db.execute(
+                "SELECT scope, value FROM performance_events WHERE id IN ("
+                "SELECT MAX(id) FROM performance_events WHERE component='cli' AND stage='repository total' "
+                "AND status='complete' AND unit='seconds' AND scope LIKE 'repo:%' GROUP BY scope)")
+            result = {}
+            for scope, value in rows:
+                if value >= 0:
+                    result.setdefault(scope[5:], float(value))
+            return result
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        return {}

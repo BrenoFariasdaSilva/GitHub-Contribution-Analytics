@@ -53,3 +53,14 @@ def test_separate_collectors_overlap(tmp_path, monkeypatch):
         result = main.analyze_repository(1, 1, "r", {"path": str(tmp_path)}, {}, {}, None, True,
                                          local_pool=cpu, network_pool=io)
     assert result[3]["github"] == {}
+
+
+def test_repository_weights(tmp_path):
+    """Scheduling reads latest timings without changing repository data."""
+    from contribution_analytics.performance import PerformanceRun, repository_weights
+
+    run = PerformanceRun(tmp_path)
+    run.record("cli", "repository total", 5, scope="repo:a")
+    run.record("cli", "repository total", 20, scope="repo:b")
+    run.record("cli", "repository total", 10, scope="repo:a")
+    assert repository_weights(tmp_path) == {"a": 10, "b": 20}
