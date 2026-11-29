@@ -25,6 +25,7 @@ select = ["E", "F", "I"]
 [tool.ruff.lint.per-file-ignores]
 "app.py" = ["E402"]
 "main.py" = ["E402"]
+"demo/site.py" = ["E501"]
 
 [tool.coverage.run]
 branch = true

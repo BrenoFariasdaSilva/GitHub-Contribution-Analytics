@@ -1,0 +1,58 @@
+name: Synthetic Pages demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: python scripts/build_demo_site.py --output "$RUNNER_TEMP/pages"
+      - name: Validate public artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/pages/index.html"
+          test -f "$RUNNER_TEMP/pages/data.json"
+          test -f "$RUNNER_TEMP/pages/assets/plotly.min.js"
+          ! find "$RUNNER_TEMP/pages" -type l | grep .
+          ! grep -R -q --exclude=plotly.min.js -E '/Users/|/home/runner|settings\.yaml|\.env' "$RUNNER_TEMP/pages"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: "$RUNNER_TEMP/pages"
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

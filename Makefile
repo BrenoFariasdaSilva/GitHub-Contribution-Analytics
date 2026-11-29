@@ -8,7 +8,7 @@ PYTHON ?= python3
 VENV_PYTHON := .venv/bin/python
 endif
 
-.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run refresh refresh-fast analyze-fresh-fast serve export-cached analyze-fresh diagnostics performance clean
+.PHONY: check-git install-git ensure-git check-gh install-gh ensure-gh gh-login check-chrome ensure-chrome venv install analyze export test lint run refresh refresh-fast analyze-fresh-fast serve export-cached analyze-fresh diagnostics performance clean demo-data demo-build demo-serve demo-test
 
 check-git:
 	$(PYTHON) scripts/project_setup.py check-git
@@ -82,3 +82,15 @@ performance:
 
 clean:
 	$(PYTHON) scripts/project_setup.py clean
+
+demo-data:
+	$(VENV_PYTHON) scripts/generate_demo_data.py --output "$${TMPDIR:-/tmp}/gca-demo-repositories"
+
+demo-build:
+	$(VENV_PYTHON) scripts/build_demo_site.py --output build/pages
+
+demo-serve: demo-build
+	$(VENV_PYTHON) -m http.server 8000 --directory build/pages
+
+demo-test:
+	$(VENV_PYTHON) -m pytest -q tests/test_demo_site.py
