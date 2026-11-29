@@ -62,3 +62,15 @@ cache and verified authentication scope, and preserve the actual source observat
 still takes precedence when expired. `make refresh` / `make analyze-fresh` bypass reuse. Within the opted-in TTL,
 changes may be unseen for up to that age. The next run after expiration refreshes the source. No network or
 wall-clock speedup is claimed for the user's repositories without measurement.
+
+## Dashboard regression validation
+
+`tests/test_dashboard_navigation.py` runs the real Streamlit application against deterministic local Git repositories and mocked GitHub issue, PR, review, release and workflow responses. The test traverses all 34 sections in populated and empty-file tabs, checks headings, research metric sections, Plotly payloads, tab changes and URL restoration. Separate tests cover date filters and a real section PNG archive. No external API credentials are needed.
+
+To additionally render and verify every distinct displayed PNG from the populated CCDSIAA fixture, run:
+
+```bash
+CONTRIBUTION_ANALYTICS_EXHAUSTIVE_PNG=1 .venv/bin/python -m pytest -s -v -ra -W error tests/test_dashboard_navigation.py
+```
+
+This opt-in check uses the installed Chrome/Kaleido renderer at production resolution and may take substantially longer than the normal CI suite. It does not contact GitHub.

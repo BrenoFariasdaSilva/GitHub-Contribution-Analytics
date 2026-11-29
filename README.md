@@ -455,7 +455,7 @@ After a cache schema or measurement-scope change, refresh all repositories befor
 
 ### Navigation and filters
 
-The dashboard organizes analytics by page and project tab. Switch tabs using the selector above the dashboard: the active tab is stored in the browser URL, the selected page stays the same, and repository/contributor/date/bot filters reset to the new tab defaults. Repository colors are stable and derived from each configured name.
+The dashboard organizes analytics by page and project tab. Switch tabs using the selector above the dashboard: the active tab is stored in the browser URL, the selected page stays the same, and repository/contributor/date/bot filters reset to the new tab defaults. Repository colors are stable and derived from each configured name. Each of the 34 sections has a single heading; configuration and performance history appear only in Configuration / Data Sources. The activity calendar uses one cell per calendar day, including year boundaries, and hourly charts use exact weekday/hour cells. Dates outside the selected calendar scope are blank, not zero.
 
 Standard charts, explorers and dashboard exports are scoped to the active tab. Individual measurement families may use a different filter population (for example, first-parent provenance ignores author/bot filters, and committed ownership is a snapshot). Those scopes are displayed alongside the metrics. The explicit **Project Comparison** page compares selected tabs with a separate common date range and bot policy, independent of sidebar repository/contributor selections.
 
@@ -478,11 +478,11 @@ Standard charts, explorers and dashboard exports are scoped to the active tab. I
 
 **Issues** and **Pull Requests** display dated opening, latest closure and PR merge events, activity by day, repository and GitHub author, current-state totals, per-repository coverage and filtered CSV/PNG downloads. The event charts respect the active tab, selected repositories, local timezone, date range and bot filter. Select GitHub authors separately: Git commit identities cannot reliably be mapped to GitHub logins. Current-state totals include all creation dates for the selected authors/repositories and are labeled separately. Research lifecycle tables use their own documented event/snapshot scope; Git author filters are not GitHub identity filters.
 
-With `png_on_demand: true`, individual charts keep their high-resolution PNG export behind a Prepare PNG button; the ZIP option remains unchanged. Filtered research tables and comparisons reuse bounded in-memory results keyed by the processed generation, configuration and filters.
+With `png_on_demand: true`, individual charts keep their high-resolution PNG export behind a Prepare PNG button. The current-section ZIP uses exactly the displayed charts and is invalidated when the section, tab, filters, chart controls, or styled figures change. Filtered research tables and comparisons reuse bounded in-memory results keyed by the processed generation, configuration and filters.
 
 ### Metric availability
 
-Disabled optional collectors display the exact required YAML settings in the relevant section. If a collector is configured but data is missing, use the displayed repository coverage and reasons to resolve the issue and refresh analysis. Missing, partial, stale or undefined data must not be interpreted as zero observations or a quality score.
+Disabled optional collectors display the exact required YAML settings in the relevant section. If a collector is configured but data is missing, use the displayed repository coverage and reasons to resolve the issue and refresh analysis. Missing, partial, stale or undefined data must not be interpreted as zero observations or a quality score. Empty charts show an explicit no-observations message rather than an empty plot or an invalid PNG download. Current tracked-file metrics remain available when the historical date filters match no commits.
 
 ## Metric definitions
 
@@ -586,7 +586,7 @@ The standard-library AST collector measures function decision complexity, physic
 
 With `incremental_exports: true`, a complete unchanged report group is reused only when its exact inputs, analytics code version and file digests match. Changed groups are recalculated and only changed artifact bytes are replaced. Fresh observation timestamps can require recalculation even if source commits did not change. Files are published atomically individually; export status indicates when the full set is being regenerated.
 
-The dashboard provides filtered CSV downloads and high-resolution PNG options for charts. **Prepare all PNG assets (ZIP)** renders and packages the available local-data charts for the selected filters; GitHub page charts have individual PNG downloads. Charts and PNGs use the active light or dark theme with the same explicit colors, stable repository colors and chart-specific scales. PNG failures are reported rather than generating invalid downloads.
+The dashboard provides filtered CSV downloads and high-resolution PNG options for charts. **Prepare core Git PNG assets (ZIP)** packages the original cross-section local Git chart collection. **Prepare current section PNG assets (ZIP)** packages every displayed chart of the active section, including GitHub and research dashboards, with the current filters and chart controls. Individual chart downloads remain available. Charts and PNGs use the active light or dark theme with the same explicit colors, stable repository colors and chart-specific scales. PNG failures are reported rather than generating invalid downloads.
 
 CLI CSV, JSON and HTML reports are generated under `exports/` for legacy configuration, or `exports/tabs/<tab-slug>-<hash>/` for separate project tabs. Advanced tables are generated alongside standard reports with scope and coverage information. Cross-tab reports are explicitly written to `exports/comparison/` rather than inside an individual tab. CLI comparisons use a common range from the earliest observed history through today, with bots included; dashboard downloads reflect their respective page filters.
 
