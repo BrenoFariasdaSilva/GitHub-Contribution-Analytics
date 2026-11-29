@@ -18,6 +18,7 @@ from contribution_analytics.collaboration import review_network, shared_files
 from contribution_analytics.contributor_lifecycle import contributor_lifecycle
 from contribution_analytics.contributor_specialization import contributor_specialization
 from contribution_analytics.coupling import module_coupling, temporal_coupling
+from contribution_analytics.dependency_inventory import dependency_inventory
 from contribution_analytics.engineering_seasonality import engineering_seasonality
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
@@ -70,6 +71,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('dependency_inventory', 'Dependency manifest inventory', 'Files and Modules',
+               'Current readable tracked paths matching known dependency manifests or lockfile names.',
+               'Current configured file scope; excluded files are invisible; no package resolution or '
+               'vulnerability scan.', dependency_inventory,
+               requires=(), source='Git',
+               coverage_key=None, chart=None),
     MetricSpec('release_cadence', 'Published release cadence', 'Code Evolution',
                'Published non-draft releases per local calendar month; release events are not deployment events.',
                'Selected dates; all GitHub release authors; only repositories with successful release '
