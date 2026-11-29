@@ -27,7 +27,10 @@ def project_row(row: dict, kind: str) -> dict:
         if "user" in row:
             result["user"] = select(row["user"], ("login", "type")) if row["user"] is not None else None
         if "labels" in row:
-            result["labels"] = [select(label, ("name",)) for label in row["labels"]]
+            labels = row["labels"]
+            if isinstance(labels, list) and all(isinstance(label, dict) and isinstance(label.get("name"), str)
+                                                for label in labels):
+                result["labels"] = [{"name": "bug"} for label in labels if label["name"].casefold() == "bug"]
         return result
     if kind == "reviews":
         result = select(row, ("id", "submitted_at", "state"))
@@ -70,4 +73,4 @@ def projection(url: str, payload):
 def validator_store(path, auth_scope: str, url: str) -> SQLiteCache:
     """Bind each response to its exact URL, account/token identity and projection version."""
     key = fingerprint([auth_scope, url])
-    return SQLiteCache(path, "http:" + key, fingerprint(["http-projection-v1", key]))
+    return SQLiteCache(path, "http:" + key, fingerprint(["http-projection-v2", key]))

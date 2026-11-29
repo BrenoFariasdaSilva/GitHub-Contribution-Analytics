@@ -256,6 +256,10 @@ def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]
         )
         records[number] = {"number": number, "author": author, "is_bot": bot, "state": state,
                            "created_at": created, "closed_at": closed, "merged_at": merged}
+        if kind == "issues" and isinstance(row.get("labels"), list) and all(
+            isinstance(label, dict) and isinstance(label.get("name"), str) for label in row["labels"]
+        ):
+            records[number]["bug_label"] = any(label["name"].casefold() == "bug" for label in row["labels"])
         if type(row.get("id")) is int and row.get("updated_at"):
             records[number].update(id=row["id"], updated_at=timestamp(row["updated_at"], required=True))
     return [records[number] for number in sorted(records)]
@@ -343,7 +347,7 @@ def collect_github(
                 cache = SyncCache(database, f"{kind}:{cache_key or identity}", identity, auth_scope,
                                   config.get("github_full_reconcile_hours", 168),
                                   enabled=config.get("github_incremental_enabled", False), fresh=fresh,
-                                  policy=patterns)
+                                  policy=["bug-label-v1", patterns])
                 snapshot[kind] = synchronize_kind(identity, kind, patterns, cache)
             except RuntimeError as error:
                 snapshot[kind] = {"state": "unavailable", "reason": str(error), "records": []}

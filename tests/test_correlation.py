@@ -103,3 +103,27 @@ def test_graphql_batch_falls_back_for_incomplete_reviews(monkeypatch):
         actual.pop("detail_collected_at")
         reference.pop("detail_collected_at")
         assert actual == reference
+
+
+def test_bug_snapshot_avoids_redundant_api_call(monkeypatch):
+    """Complete issue labels produce identical bug records without a separate REST request."""
+    stamp = "2025-01-01T00:00:00+00:00"
+    snapshot = {"repository": "org/repo", "pulls": {"state": "available", "records": []},
+                "issues": {"state": "available", "records": [
+                    {"number": 1, "created_at": stamp, "bug_label": True},
+                    {"number": 2, "created_at": stamp, "bug_label": False}]}}
+    calls = []
+
+    def pages(endpoint):
+        """Capture calls and emulate the legacy bug-filtered endpoint."""
+        calls.append(endpoint)
+        return [{"number": 1, "created_at": stamp}] if "labels=bug" in endpoint else []
+
+    monkeypatch.setattr(correlation, "api_pages", pages)
+    result = correlation.enrich_github(snapshot, True)
+    assert len(calls) == 1 and "releases" in calls[0]
+    assert result["bugs"] == [{"number": 1, "created_at": stamp}]
+    snapshot["issues"]["records"][0].pop("bug_label")
+    fallback = correlation.enrich_github(snapshot, True)
+    assert result["bugs"] == fallback["bugs"]
+    assert any("labels=bug" in call for call in calls)

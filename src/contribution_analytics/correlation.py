@@ -192,7 +192,20 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
                                  "cached": hits, "max_cache_hours": cache_hours,
                                  "oldest_observation": min((r["detail_collected_at"] for r in data["pulls"]),
                                                            default=None)})
-    for source in ("bugs", "releases"):
+    issues = snapshot.get("issues", {})
+    if issues.get("state") == "available" and all(
+        type(row.get("bug_label")) is bool for row in issues.get("records", [])
+    ):
+        data["bugs"] = [{"number": row["number"], "created_at": row["created_at"]}
+                        for row in issues["records"] if row["bug_label"]]
+        data["coverage"].append({"source": "bugs", "state": "available", "reason": issues.get("reason"),
+                                 "full_reconciled_at": issues.get("full_reconciled_at")})
+        if progress:
+            progress("deep GitHub: reused issue snapshot for bug labels")
+        sources = ("releases",)
+    else:
+        sources = ("bugs", "releases")
+    for source in sources:
         if progress:
             progress(f"deep GitHub: fetching {source}")
         try:
