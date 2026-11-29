@@ -1,6 +1,7 @@
 """Optional GitHub enrichment and descriptive PR/rework associations."""
 from __future__ import annotations
 
+import json
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from contribution_analytics.github import api_object, api_pages, timestamp
+from contribution_analytics.github import api_object, api_pages, graphql, timestamp, valid_repository
 from contribution_analytics.pr_cache import PullCache
 from contribution_analytics.rework import epoch_bounds
 
@@ -20,51 +21,108 @@ PR_COLUMNS = ["repo", "number", "merge_sha", "created_at", "merged_at", "additio
 API_ERRORS = (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.TimeoutExpired)
 
 
+def pr_row(pr: dict) -> dict:
+    """Create the same unavailable-by-default measurement for either transport."""
+    return {"number": pr["number"], "created_at": pr["created_at"], "merged_at": pr["merged_at"],
+            "merge_sha": None, "additions": None, "deletions": None, "first_review_hours": None,
+            "review_span_hours": None, "change_requests": None, "review_state": "unavailable"}
+
+
+def apply_detail(row: dict, detail: dict) -> None:
+    """Validate PR size before publishing any size measurement."""
+    add, delete = detail["additions"], detail["deletions"]
+    if type(add) is not int or type(delete) is not int or min(add, delete) < 0:
+        raise ValueError("Invalid PR size")
+    row.update(merge_sha=detail.get("merge_commit_sha"), additions=add, deletions=delete)
+
+
+def apply_reviews(row: dict, reviews: list[dict]) -> None:
+    """Calculate identical submitted-review metrics for either API representation."""
+    by_id = {r["id"]: r for r in reviews if r.get("submitted_at") and r.get("state") != "PENDING"}
+    merged = pd.Timestamp(row["merged_at"])
+    created = pd.Timestamp(row["created_at"])
+    submitted = [(pd.Timestamp(timestamp(r["submitted_at"], required=True)), r["state"])
+                 for r in by_id.values()]
+    submitted = [(t, s) for t, s in submitted if created <= t <= merged]
+    times = sorted(t for t, _ in submitted)
+    approved = sorted(t for t, status in submitted if status == "APPROVED")
+    reviewers = {r.get("user", {}).get("login") for r in by_id.values() if r.get("user")
+                 and created <= pd.Timestamp(r["submitted_at"]) <= merged}
+    row["reviewer_count"] = len([r for r in reviewers if isinstance(r, str) and r])
+    row["reviewer_logins"] = sorted(r for r in reviewers if isinstance(r, str) and r)
+    if approved:
+        row["first_approval_hours"] = (approved[0] - created).total_seconds() / 3600
+        row["last_approval_to_merge"] = (merged - approved[-1]).total_seconds() / 3600
+    row.update(review_state="available", change_requests=sum(s == "CHANGES_REQUESTED" for _, s in submitted))
+    if times:
+        row.update(first_review_hours=(times[0] - created).total_seconds() / 3600,
+                   review_span_hours=(times[-1] - times[0]).total_seconds() / 3600)
+
+
 def collect_pr(identity: str, pr: dict) -> dict:
     """Fetch a merged PR and its complete review pages without changing metric semantics."""
     number = pr["number"]
-    row = {"number": number, "created_at": pr["created_at"], "merged_at": pr["merged_at"],
-           "merge_sha": None, "additions": None, "deletions": None, "first_review_hours": None,
-           "review_span_hours": None, "change_requests": None, "review_state": "unavailable"}
+    row = pr_row(pr)
     try:
-        detail = api_object(f"repos/{identity}/pulls/{number}")
-        add, delete = detail["additions"], detail["deletions"]
-        if type(add) is not int or type(delete) is not int or min(add, delete) < 0:
-            raise ValueError("Invalid PR size")
-        row.update(merge_sha=detail.get("merge_commit_sha"), additions=add, deletions=delete)
+        apply_detail(row, api_object(f"repos/{identity}/pulls/{number}"))
     except API_ERRORS:
         pass
     try:
-        reviews = api_pages(f"repos/{identity}/pulls/{number}/reviews?per_page=100")
-        by_id = {r["id"]: r for r in reviews if r.get("submitted_at") and r.get("state") != "PENDING"}
-        merged = pd.Timestamp(row["merged_at"])
-        created = pd.Timestamp(row["created_at"])
-        submitted = [(pd.Timestamp(timestamp(r["submitted_at"], required=True)), r["state"])
-                     for r in by_id.values()]
-        submitted = [(t, s) for t, s in submitted if created <= t <= merged]
-        times = sorted(t for t, _ in submitted)
-        approved = sorted(t for t, status in submitted if status == "APPROVED")
-        reviewers = {r.get("user", {}).get("login") for r in by_id.values() if r.get("user")
-                     and created <= pd.Timestamp(r["submitted_at"]) <= merged}
-        row["reviewer_count"] = len([r for r in reviewers if isinstance(r, str) and r])
-        row["reviewer_logins"] = sorted(r for r in reviewers if isinstance(r, str) and r)
-        if approved:
-            row["first_approval_hours"] = (approved[0] - created).total_seconds() / 3600
-            row["last_approval_to_merge"] = (merged - approved[-1]).total_seconds() / 3600
-        row.update(review_state="available", change_requests=sum(s == "CHANGES_REQUESTED" for _, s in submitted))
-        if times:
-            row.update(first_review_hours=(times[0] - created).total_seconds() / 3600,
-                       review_span_hours=(times[-1] - times[0]).total_seconds() / 3600)
+        apply_reviews(row, api_pages(f"repos/{identity}/pulls/{number}/reviews?per_page=100"))
     except API_ERRORS:
         pass
     row["detail_collected_at"] = datetime.now(timezone.utc).isoformat()
     return row
 
 
+def collect_batch(identity: str, pending: list[tuple[int, dict]]) -> dict[int, dict]:
+    """Batch PR details and first review page; incomplete nodes are retried via REST."""
+    if not valid_repository(identity):
+        return {}
+    owner, name = identity.split("/")
+    fields = ("number createdAt mergedAt updatedAt additions deletions mergeCommit { oid } "
+              "reviews(first: 100) { totalCount pageInfo { hasNextPage } "
+              "nodes { id submittedAt state author { login } } }")
+    if any(type(pr["number"]) is not int or pr["number"] <= 0 for _, pr in pending):
+        return {}
+    aliases = " ".join(f"p{index}: pullRequest(number: {pr['number']}) {{ {fields} }}" for index, pr in pending)
+    query = f"query Analytics {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {aliases} }} }}"
+    try:
+        data = graphql(query)["repository"]
+    except API_ERRORS:
+        return {}
+    results = {}
+    for index, pr in pending:
+        try:
+            node = data[f"p{index}"]
+            if node["number"] != pr["number"] or any(
+                timestamp(node[field], required=True) != timestamp(pr[key], required=True)
+                for field, key in (("createdAt", "created_at"), ("mergedAt", "merged_at"), ("updatedAt", "updated_at"))
+            ):
+                continue
+            reviews = node["reviews"]
+            nodes = reviews["nodes"]
+            if reviews["pageInfo"]["hasNextPage"] or len(nodes) != reviews["totalCount"]:
+                continue  # REST retrieves every review page, not a truncated sample.
+            merge_sha = (node.get("mergeCommit") or {}).get("oid")
+            if not isinstance(merge_sha, str) or not merge_sha:
+                continue  # REST remains authoritative when the GraphQL commit is inaccessible.
+            row = pr_row(pr)
+            apply_detail(row, {"additions": node["additions"], "deletions": node["deletions"],
+                               "merge_commit_sha": merge_sha})
+            apply_reviews(row, [{"id": review["id"], "submitted_at": review["submittedAt"],
+                                 "state": review["state"], "user": review["author"]} for review in nodes])
+            row["detail_collected_at"] = datetime.now(timezone.utc).isoformat()
+            results[index] = row
+        except API_ERRORS:
+            continue
+    return results
+
+
 def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
                   progress: Callable[[str], None] | None = None, cache: Path | None = None,
                   cache_hours: int = 0, auth_scope: str | None = None, fresh: bool = False,
-                  database: Path | None = None) -> dict:
+                  database: Path | None = None, batch_size: int = 0) -> dict:
     """Collect optional PR details/reviews, issue labels and published releases independently."""
     if not enabled:
         return {"state": "disabled", "pulls": [], "bugs": [], "releases": [], "coverage": []}
@@ -89,6 +147,20 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
     if progress and pr_cache.misses:
         progress("PR cache misses: " + ", ".join(f"{reason}={count}" for reason, count in
                                                 sorted(pr_cache.misses.items())))
+    if batch_size and pending:
+        for offset in range(0, len(pending), batch_size):
+            batch = pending[offset:offset + batch_size]
+            collected = collect_batch(identity, batch)
+            for index, pr in batch:
+                if index in collected:
+                    results[index] = collected[index]
+                    pr_cache.put(pr, collected[index])
+            if not pr_cache.checkpoint() and progress:
+                progress("PR batch checkpoint failed; continuing collection.")
+            if progress:
+                progress(f"GraphQL batch: {len(collected)}/{len(batch)} complete; remaining use REST")
+        pending = [(index, pr) for index, pr in pending if index not in results]
+    completed_before_rest = len(results)
     if workers == 1:
         for completed, (index, pr) in enumerate(pending, 1):
             results[index] = collect_pr(identity, pr)
@@ -96,7 +168,7 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
             if completed % 10 == 0 and not pr_cache.checkpoint() and progress:
                 progress("PR cache checkpoint failed; continuing collection.")
             if progress and (completed == 1 or completed % 10 == 0 or completed == len(pending)):
-                progress(f"deep GitHub: completed {hits + completed}/{expected} merged PRs")
+                progress(f"deep GitHub: completed {completed_before_rest + completed}/{expected} merged PRs")
     elif pending:
         # Preserve snapshot order regardless of completion order; at most workers active API calls.
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -108,7 +180,7 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
                 if completed % 10 == 0 and not pr_cache.checkpoint() and progress:
                     progress("PR cache checkpoint failed; continuing collection.")
                 if progress and (completed == 1 or completed % 10 == 0 or completed == len(pending)):
-                    progress(f"deep GitHub: completed {hits + completed}/{expected} merged PRs")
+                    progress(f"deep GitHub: completed {completed_before_rest + completed}/{expected} merged PRs")
     data["pulls"] = [results[index] for index in range(expected)]
     if snapshot["pulls"]["state"] == "available" and not pr_cache.save() and progress:
         progress("PR cache could not be saved; results still collected.")

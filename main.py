@@ -130,6 +130,8 @@ def analyze_repositories(args: argparse.Namespace) -> None:
                                                 cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
                                                 cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
                                                 database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                                                batch_size=(0 if getattr(args, "fresh", False)
+                                                            else config["github_graphql_batch_size"]),
                                                 fresh=getattr(args, "fresh", False))
         with timed_stage(progress, "GitHub Actions"):
             meta["actions"] = collect_actions(

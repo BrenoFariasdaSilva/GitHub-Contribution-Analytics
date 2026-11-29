@@ -76,3 +76,30 @@ def test_indexed_associations_respect_repository_and_window():
     assert rows[rows.number.eq(1)].rework_pct.tolist() == [20.0, 10.0]
     assert rows[rows.number.eq(1)].explicit_revert_observed.tolist() == [True, False]
     assert rows[rows.number.isin([2, 3])].rework_pct.isna().all()
+
+
+def test_graphql_batch_falls_back_for_incomplete_reviews(monkeypatch):
+    """Complete GraphQL results match REST; a truncated connection uses full REST pagination."""
+    created, merged = "2024-12-31T00:00:00Z", "2025-01-01T00:00:00Z"
+    prs = [{"number": n, "state": "merged", "created_at": created, "merged_at": merged,
+            "updated_at": merged} for n in (1, 2)]
+    node = {"number": 1, "createdAt": created, "mergedAt": merged, "updatedAt": merged,
+            "additions": 5, "deletions": 1, "mergeCommit": {"oid": "sha"},
+            "reviews": {"totalCount": 1, "pageInfo": {"hasNextPage": False}, "nodes": [
+                {"id": "r", "submittedAt": merged, "state": "APPROVED", "author": {"login": "alice"}}]}}
+    second = {**node, "number": 2, "reviews": {**node["reviews"], "pageInfo": {"hasNextPage": True}}}
+    monkeypatch.setattr(correlation, "graphql", lambda _: {"repository": {"p0": node, "p1": second}})
+    monkeypatch.setattr(correlation, "api_object", lambda _: {"additions": 5, "deletions": 1,
+                                                               "merge_commit_sha": "sha"})
+    monkeypatch.setattr(correlation, "api_pages", lambda endpoint: [
+        {"id": 1, "submitted_at": merged, "state": "APPROVED", "user": {"login": "alice"}}]
+        if "/reviews?" in endpoint else [])
+    batch = correlation.collect_batch("org/repo", list(enumerate(prs)))
+    assert list(batch) == [0]
+    snapshot = {"repository": "org/repo", "pulls": {"state": "available", "records": prs}}
+    result = correlation.enrich_github(snapshot, True, batch_size=2)
+    expected = [correlation.collect_pr("org/repo", pr) for pr in prs]
+    for actual, reference in zip(result["pulls"], expected):
+        actual.pop("detail_collected_at")
+        reference.pop("detail_collected_at")
+        assert actual == reference

@@ -130,6 +130,22 @@ def close_http() -> None:
         HTTP = None
 
 
+def graphql(query: str) -> dict:
+    """Execute a read-only GraphQL query, rejecting partial responses and errors."""
+    if not query.startswith("query "):
+        raise ValueError("Only read-only GraphQL queries are supported")
+    if HTTP is not None:
+        payload = HTTP.request("graphql", query=query).json()
+    else:
+        response = gh_run("api", "--hostname", "github.com", "graphql", "-f", "query=" + query)
+        if response.returncode:
+            raise RuntimeError("GitHub GraphQL request failed")
+        payload = json.loads(response.stdout)
+    if not isinstance(payload, dict) or payload.get("errors") or not isinstance(payload.get("data"), dict):
+        raise ValueError("Incomplete GitHub GraphQL response")
+    return payload["data"]
+
+
 def api_object(endpoint: str) -> dict:
     """Fetch a REST object through the selected transport."""
     if HTTP is not None:

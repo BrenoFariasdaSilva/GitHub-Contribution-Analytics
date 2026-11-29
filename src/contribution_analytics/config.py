@@ -145,4 +145,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
         raise ValueError("github_pr_cache_hours must be an integer from 0 to 720")
     if config.setdefault("github_transport", "cli") not in ("cli", "http", "auto"):
         raise ValueError("github_transport must be cli, http or auto")
+    batch = config.setdefault("github_graphql_batch_size", 0)
+    if type(batch) is not int or not 0 <= batch <= 25:
+        raise ValueError("github_graphql_batch_size must be an integer from 0 to 25")
     return config

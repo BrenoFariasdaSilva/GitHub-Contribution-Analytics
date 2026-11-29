@@ -59,3 +59,5 @@ github_pr_cache_hours: 0
 
 # Optional persistent HTTPS sessions authenticated via gh.
 github_transport: cli
+# 0 disables GraphQL; positive values batch up to 25 merged PRs.
+github_graphql_batch_size: 0
