@@ -18,6 +18,7 @@ from contribution_analytics.collaboration import review_network, shared_files
 from contribution_analytics.contributor_lifecycle import contributor_lifecycle
 from contribution_analytics.contributor_specialization import contributor_specialization
 from contribution_analytics.coupling import module_coupling, temporal_coupling
+from contribution_analytics.engineering_seasonality import engineering_seasonality
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
 from contribution_analytics.kaplan_meier import kaplan_meier
@@ -68,6 +69,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('engineering_seasonality', 'Engineering seasonality', 'Commit Patterns',
+               'Commit counts and share by local weekday and hour; distinct repository/SHA observations.',
+               'Selected authored dates, time zone, contributor and bot filters; descriptive calendar pattern.',
+               engineering_seasonality,
+               requires=(), source='Git',
+               coverage_key=None, chart=None),
     MetricSpec('contributor_specialization', 'Contributor specialization', 'Contributor Insights',
                'HHI of distinct ordinary commit-directory touches, with dominant directory and effective '
                'directory count.',
