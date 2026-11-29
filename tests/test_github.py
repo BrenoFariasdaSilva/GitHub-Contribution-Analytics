@@ -321,3 +321,69 @@ def test_optimized_population_retries_rest_on_graphql_error(tmp_path, monkeypatc
     cache = SyncCache(None, "issues", "org/repo", None, 168, enabled=False, fresh=True)
     result = github.synchronize_kind("org/repo", "issues", [], cache, optimized=True)
     assert result["state"] == "available" and result["records"] == [] and result["reason"] == "Complete API snapshot."
+
+
+def test_http_transport_scope_and_cleanup(monkeypatch, tmp_path):
+    """Scope conditional caches to the authenticated identity and close superseded sessions."""
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(github, "HTTP", None)
+    monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=0, stdout="test-token\n"))
+    github.open_http("http")
+    client = github.HTTP
+    assert client is not None
+    monkeypatch.setattr(client, "object", lambda _: {"id": 123})
+    scope = github.github_cache_scope()
+    assert scope and len(scope) == 64 and "test-token" not in scope
+    github.configure_http_cache(tmp_path / "cache.sqlite3", scope, True, True)
+    assert client.database == tmp_path / "cache.sqlite3"
+    assert client.auth_scope == scope and client.fresh
+    monkeypatch.setattr(client, "object", lambda _: {"id": True})
+    assert github.github_cache_scope() is None
+    close = Mock()
+    monkeypatch.setattr(client, "close", close)
+    github.open_http("cli")
+    close.assert_called_once()
+    assert github.HTTP is None
+
+
+def test_http_transport_fallback_never_retains_credentials(monkeypatch, capsys):
+    """An unavailable token falls back to CLI without revealing the subprocess error."""
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(github, "HTTP", None)
+    monkeypatch.setattr(github, "gh_run", Mock(side_effect=OSError("secret-token")))
+    github.open_http("auto")
+    assert github.HTTP is None
+    assert github.github_cache_scope() is None
+    text = capsys.readouterr().out
+    assert "using GitHub CLI" in text
+    assert "secret-token" not in text
+
+
+@pytest.mark.parametrize("payload", [[], {"errors": [{"message": "failed"}]}, {"data": None}])
+def test_graphql_rejects_incomplete_response(monkeypatch, payload):
+    """Do not expose partial GraphQL populations as successful results."""
+    import json
+
+    monkeypatch.setattr(github, "HTTP", None)
+    monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=0, stdout=json.dumps(payload)))
+    with pytest.raises(ValueError, match="Incomplete GitHub GraphQL response"):
+        github.graphql("query { viewer { login } }")
+
+
+def test_graphql_rate_limit_notifies_scheduler(monkeypatch):
+    """A GraphQL rate-limit response must defer all transport workers."""
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(github, "HTTP", None)
+    scheduler = Mock()
+    monkeypatch.setattr(github, "SCHEDULER", scheduler)
+    monkeypatch.setattr(
+        github,
+        "gh_run",
+        lambda *a: SimpleNamespace(returncode=0, stdout='{"errors": [{"type": "RATE_LIMITED"}]}'),
+    )
+    with pytest.raises(ValueError, match="Incomplete GitHub GraphQL response"):
+        github.graphql("query { viewer { login } }")
+    scheduler.defer.assert_called_once_with(60)
