@@ -33,7 +33,7 @@ def test_incremental_history(tmp_path, scope):
         """Assert every commit and file observation matches the uncached reference."""
         cold = analyze_repo("repo", repo, config)
         warm = analyze_repo("repo", repo, config, cache=cache, progress=messages.append)
-        for a, b in zip(cold[:2], warm[:2]):
+        for a, b in zip(cold[:2], warm[:2], strict=True):
             pd.testing.assert_frame_equal(a, b)
 
     compare()

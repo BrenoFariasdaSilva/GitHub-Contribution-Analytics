@@ -105,7 +105,7 @@ def history_records(
             # Never turn incomplete Git output into empty change statistics.
             records = split_records(run(repo, "log", *args, *log_options), record)
         else:
-            records = [(header, saved[sha]) for (header, _), sha in zip(headers, shas)]
+            records = [(header, saved[sha]) for (header, _), sha in zip(headers, shas, strict=True)]
     if signature:
         # Prune commits no longer reachable in this scope. Rewrite/deletion cannot retain stale rows.
         to_save = {header.split(field, 1)[0]: body for header, body in records}

@@ -102,7 +102,7 @@ def unchanged_paths(repo: Path, old: str, head: str) -> set[str] | None:
         ]
         if not revisions or revisions[0][0] != head or any(len(row) != 2 for row in revisions):
             return None
-        if revisions[-1][1] != old or any(a[1] != b[0] for a, b in zip(revisions, revisions[1:])):
+        if revisions[-1][1] != old or any(a[1] != b[0] for a, b in zip(revisions, revisions[1:], strict=False)):
             return None
         changed = run_git(
             repo,

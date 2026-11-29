@@ -184,7 +184,7 @@ def test_graphql_batch_falls_back_for_incomplete_reviews(monkeypatch):
     snapshot = {"repository": "org/repo", "pulls": {"state": "available", "records": prs}}
     result = correlation.enrich_github(snapshot, True, batch_size=2)
     expected = [correlation.collect_pr("org/repo", pr) for pr in prs]
-    for actual, reference in zip(result["pulls"], expected):
+    for actual, reference in zip(result["pulls"], expected, strict=True):
         actual.pop("detail_collected_at")
         reference.pop("detail_collected_at")
         assert actual == reference

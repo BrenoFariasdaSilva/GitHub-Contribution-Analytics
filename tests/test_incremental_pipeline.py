@@ -186,7 +186,7 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
     assert not any(headers or "since" in params or "created" in params for _, params, _, headers in calls)
     assert not any(path.endswith("/reviews") or path.endswith("/pulls/2") for path, _, _, _ in calls)
     for result in (warm, fresh, fast):
-        for first, second in zip(cold[:3], result[:3]):
+        for first, second in zip(cold[:3], result[:3], strict=True):
             pd.testing.assert_frame_equal(first, second)
         a, b = cold[3][0], result[3][0]
         for kind in ("issues", "pulls"):

@@ -302,7 +302,7 @@ def test_parallel_repository_results_match_serial(tmp_path, monkeypatch):
     settings.write_text(yaml.safe_dump({**config, "repository_workers": 3}), encoding="utf-8")
     main.analyze(args)
     parallel = load_data(tmp_path / "data" / "processed")
-    for expected, actual in zip(serial[:3], parallel[:3]):
+    for expected, actual in zip(serial[:3], parallel[:3], strict=True):
         assert expected.equals(actual)
     assert [r["name"] for r in serial[3]] == [r["name"] for r in parallel[3]] == list(repos)
 

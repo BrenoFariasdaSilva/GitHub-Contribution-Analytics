@@ -24,7 +24,7 @@ def test_default_feature_status():
 def test_every_flag_combination():
     """All combinations report only missing prerequisites, as valid top-level YAML."""
     for values in product((False, True), repeat=len(DEFAULTS)):
-        config = dict(zip(DEFAULTS, values))
+        config = dict(zip(DEFAULTS, values, strict=True))
         rows = {row["feature"]: row for row in feature_status(config)}
         for feature, keys in FEATURE_REQUIREMENTS.items():
             expected = tuple(key for key in keys if not config[key])

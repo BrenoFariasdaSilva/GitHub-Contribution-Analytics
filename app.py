@@ -695,7 +695,7 @@ def render_github(kind: str) -> None:
     events = filter_events(records, kind, TIMEZONE, *dates, authors=selected_authors or None, humans_only=human_only)
     labels = ["Opened", "Closed"] if kind == "issues" else ["Opened", "Merged", "Closed"]
     cols = st.columns(len(labels))
-    for col, label in zip(cols, labels):
+    for col, label in zip(cols, labels, strict=True):
         display = "Closed without merge" if kind == "pulls" and label == "Closed" else label
         col.metric(display, int((events.event == label).sum()))
     st.caption("Closures reflect the latest closed_at timestamp; reopened history and review events are not collected.")
@@ -728,7 +728,7 @@ def render_github(kind: str) -> None:
     st.caption("Snapshot counts, independent of the selected date range; the latest state is not a historical state.")
     totals = snapshot_summary(scoped_records, coverage, kind)
     states = ["open", "closed"] if kind == "issues" else ["open", "merged", "closed"]
-    for col, state in zip(st.columns(len(states)), states):
+    for col, state in zip(st.columns(len(states)), states, strict=True):
         label = "Closed without merge" if kind == "pulls" and state == "closed" else state.title()
         col.metric(label, totals[state])
 
@@ -796,7 +796,7 @@ if page == "Overview":
     ]
     for row in range(0, len(cards), 4):
         columns = st.columns(4)
-        for column, (label, value) in zip(columns, cards[row : row + 4]):
+        for column, (label, value) in zip(columns, cards[row : row + 4], strict=False):
             column.metric(label, f"{value:,}" if isinstance(value, int) else value)
     daily = commit_daily(filtered, TIMEZONE)
     chart(px.line(daily, x="date", y="commits", markers=True), "Commit activity by day")
@@ -827,7 +827,7 @@ elif page == "Repository Activity":
         ("Latest commit", values["last_commit"]),
         ("Timezone", TIMEZONE),
     ]
-    for column, (label, value) in zip(st.columns(4), cards):
+    for column, (label, value) in zip(st.columns(4), cards, strict=True):
         column.metric(label, value)
     chart(px.line(activity, x="period", y="commits", markers=True), "Commit activity over time")
     chart(

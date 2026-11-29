@@ -20,7 +20,9 @@ def bus_factor(ctx) -> pd.DataFrame:
         if not total:
             continue
         cumulative = 0
-        for rank, count in enumerate(ranked, 1):
+        rank = 0
+        for count in ranked:
+            rank += 1
             cumulative += count
             if 2 * cumulative >= total:
                 break
