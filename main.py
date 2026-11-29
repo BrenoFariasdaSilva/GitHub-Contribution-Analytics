@@ -34,6 +34,7 @@ from contribution_analytics.github import (
     github_cache_scope,
     github_status,
     open_http,
+    resolve_github,
     scheduler_metrics,
 )
 from contribution_analytics.metrics import export_all
@@ -119,33 +120,43 @@ def collect_local(name, item, repository, config, cache_key, cache_status, fresh
     return repo_commits, repo_files, repo_loc, meta
 
 
-def collect_network(name, item, repository, config, cache_key, status, auth_scope, fresh, optimized, progress):
-    """Collect GitHub metrics under the shared network scheduler."""
-    meta = {}
-    with timed_stage(progress, "GitHub issues and pull requests", scope="repo:" + name):
-        meta["github"] = collect_github(item, repository, config, status,
-                                        database=ROOT / "data" / "cache" / "analytics.sqlite3",
-                                        cache_key=cache_key, auth_scope=auth_scope,
-                                        fresh=fresh)
-    for kind in ("issues", "pulls"):
-        result = meta["github"][kind]
-        detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
-        progress(f"GitHub {kind}: {detail}")
-    with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases", scope="repo:" + name):
-        meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
-                                            workers=config["github_workers"], progress=progress,
-                                            cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
-                                            cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
-                                            database=ROOT / "data" / "cache" / "analytics.sqlite3",
-                                            batch_size=(0 if fresh and not optimized
-                                                        else config["github_graphql_batch_size"]),
-                                            fresh=fresh)
+def collect_workflows(name, snapshot, config, cache_key, auth_scope, fresh, progress):
+    """Collect retained Actions independently of issue and PR details."""
     with timed_stage(progress, "GitHub Actions", scope="repo:" + name):
-        meta["actions"] = collect_actions(
-            meta["github"], config["github_enabled"] and config["github_actions_enabled"],
+        return collect_actions(
+            snapshot, config["github_enabled"] and config["github_actions_enabled"],
             database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
             incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
             fresh=fresh, progress=progress)
+
+
+def collect_network(name, item, repository, config, cache_key, status, auth_scope, fresh, optimized, progress):
+    """Collect GitHub metrics under the shared network scheduler."""
+    identity = resolve_github(item, repository) if status["state"] == "available" else None
+    meta = {}
+    with ThreadPoolExecutor(max_workers=1) as actions_pool:
+        action_job = actions_pool.submit(collect_workflows, name, {"repository": identity}, config,
+                                         cache_key, auth_scope, fresh, progress)
+        with timed_stage(progress, "GitHub issues and pull requests", scope="repo:" + name):
+            github_item = {**item, "github": identity or ""}
+            meta["github"] = collect_github(github_item, repository, config, status,
+                                            database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                                            cache_key=cache_key, auth_scope=auth_scope,
+                                            fresh=fresh)
+        for kind in ("issues", "pulls"):
+            result = meta["github"][kind]
+            detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
+            progress(f"GitHub {kind}: {detail}")
+        with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases", scope="repo:" + name):
+            meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
+                                                workers=config["github_workers"], progress=progress,
+                                                cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
+                                                cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
+                                                database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                                                batch_size=(0 if fresh and not optimized
+                                                            else config["github_graphql_batch_size"]),
+                                                fresh=fresh)
+        meta["actions"] = action_job.result()
     return meta
 
 

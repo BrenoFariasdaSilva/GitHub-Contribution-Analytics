@@ -64,3 +64,31 @@ def test_repository_weights(tmp_path):
     run.record("cli", "repository total", 20, scope="repo:b")
     run.record("cli", "repository total", 10, scope="repo:a")
     assert repository_weights(tmp_path) == {"a": 10, "b": 20}
+
+
+def test_workflows_overlap_pr_collection(tmp_path, monkeypatch):
+    """Independent workflow collection begins before the PR snapshot finishes."""
+    from threading import Event
+
+    import main
+
+    started = Event()
+
+    def workflows(*args):
+        """Signal workflow collection."""
+        started.set()
+        return {"state": "available"}
+
+    def github(*args, **kwargs):
+        """Wait for the independent collector and return empty snapshots."""
+        assert started.wait(2)
+        return {kind: {"records": [], "state": "available"} for kind in ("issues", "pulls")}
+
+    monkeypatch.setattr(main, "collect_workflows", workflows)
+    monkeypatch.setattr(main, "collect_github", github)
+    monkeypatch.setattr(main, "enrich_github", lambda *a, **kw: {})
+    config = {"github_deep_enabled": True, "github_workers": 4, "github_pr_cache_hours": 168,
+              "github_graphql_batch_size": 25}
+    result = main.collect_network("r", {}, tmp_path, config, "key", {"state": "disabled"},
+                                  None, True, False, lambda _: None)
+    assert result["actions"]["state"] == "available"
