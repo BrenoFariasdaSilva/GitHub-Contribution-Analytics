@@ -46,6 +46,7 @@ MANIFEST
 .nox/
 .coverage
 .coverage.*
+coverage.*
 htmlcov/
 .cache
 nosetests.xml
