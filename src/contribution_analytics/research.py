@@ -28,6 +28,7 @@ from contribution_analytics.ownership_fragmentation import ownership_fragmentati
 from contribution_analytics.pr_size_merge_latency import pr_size_merge_latency
 from contribution_analytics.pr_size_review_latency import pr_size_review_latency
 from contribution_analytics.process_control import process_control
+from contribution_analytics.release_cadence import release_cadence
 from contribution_analytics.reviewer_concentration import reviewer_concentration
 
 
@@ -69,6 +70,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('release_cadence', 'Published release cadence', 'Code Evolution',
+               'Published non-draft releases per local calendar month; release events are not deployment events.',
+               'Selected dates; all GitHub release authors; only repositories with successful release '
+               'collection.', release_cadence,
+               requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
+               coverage_key='github_deep', chart=('month', 'published_releases')),
     MetricSpec('engineering_seasonality', 'Engineering seasonality', 'Commit Patterns',
                'Commit counts and share by local weekday and hour; distinct repository/SHA observations.',
                'Selected authored dates, time zone, contributor and bot filters; descriptive calendar pattern.',
