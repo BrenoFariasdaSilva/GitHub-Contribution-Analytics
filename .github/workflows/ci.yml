@@ -1,9 +1,14 @@
 name: Analytics validation
 on:
   push:
+    branches-ignore: [coverage-badges]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: analytics-validation-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
@@ -14,15 +19,103 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
       - name: Ensure PNG renderer
         run: python scripts/bootstrap.py ensure-chrome
         env:
           CHROME_INSTALL_APPROVED: '1'
       - run: python scripts/bootstrap.py check-chrome
-      - run: python -m ruff check .
-      - run: python -m pytest -q
+      - name: Compile Python with warnings as errors
+        run: python -W error -m compileall -q -f src tests scripts main.py app.py
+      - name: Python standards and code quality
+        run: python -m ruff check --extend-select W,N,UP,B,C4,SIM,D --config 'lint.pydocstyle.convention = "pep257"' .
+        shell: bash
+      - run: python -m ruff format --check .
+      - name: Production security lint
+        run: python -m ruff check --select S src scripts main.py app.py
+      - name: Test (macOS and Windows)
+        if: matrix.os != 'ubuntu-latest'
+        run: python -m pytest -q -ra -W error --strict-config --strict-markers
+      - name: Test with statement and branch coverage (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: python -m coverage run -m pytest -q -ra -W error --strict-config --strict-markers
+      - name: Generate coverage reports and measured badge endpoints
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python -m coverage report -m
+          python -m coverage json
+          python -m coverage xml
+          python -m coverage html
+          python scripts/coverage_badges.py coverage.json badge-data
+      - name: Upload coverage reports
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: |
+            coverage.json
+            coverage.xml
+            htmlcov/
+          if-no-files-found: error
+      - name: Upload badge data
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-badge-data
+          path: badge-data/*.json
+          if-no-files-found: error
+
+  publish-coverage:
+    name: Publish default-branch coverage badges
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-badge-data
+          path: ${{ runner.temp }}/coverage-badge-data
+      - name: Publish only measured badge JSON on a dedicated branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not overwrite newer coverage with results from a superseded commit.
+          if [[ "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo 'Main changed since this run; skipping stale publication.'
+            exit 0
+          fi
+          if git ls-remote --exit-code --heads origin refs/heads/coverage-badges; then
+            git fetch --depth=1 origin refs/heads/coverage-badges
+            git switch --detach FETCH_HEAD
+          else
+            status=$?
+            [[ "$status" -eq 2 ]] || exit "$status"
+            git switch --orphan coverage-badges
+          fi
+          for name in coverage statements branches; do
+            cp "$RUNNER_TEMP/coverage-badge-data/$name.json" "$name.json"
+            git add -- "$name.json"
+          done
+          if git diff --cached --quiet; then
+            echo 'Coverage badge values are unchanged.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "docs(coverage): update measured badges for ${GITHUB_SHA:0:12}"
+          # A normal push (not force) preserves concurrent updates and refuses divergence.
+          if [[ "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]; then
+            git push origin HEAD:refs/heads/coverage-badges
+          fi
