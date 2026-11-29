@@ -1,4 +1,5 @@
 """Contributor directory specialization from selected file-change observations."""
+
 import pandas as pd
 
 
@@ -22,5 +23,14 @@ def contributor_specialization(ctx) -> pd.DataFrame:
     result = result.drop_duplicates(keys).rename(columns={"directory": "dominant_directory"}).copy()
     result["dominant_share_pct"] = 100 * result.share
     result["effective_directories"] = 1 / result.hhi
-    return result[[*keys, "total_touches", "directories", "dominant_directory", "dominant_share_pct", "hhi",
-                   "effective_directories"]]
+    return result[
+        [
+            *keys,
+            "total_touches",
+            "directories",
+            "dominant_directory",
+            "dominant_share_pct",
+            "hhi",
+            "effective_directories",
+        ]
+    ]

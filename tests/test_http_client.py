@@ -1,4 +1,5 @@
 """Exercise HTTP connection reuse and pagination without network access."""
+
 from types import SimpleNamespace
 
 import pytest
@@ -9,9 +10,12 @@ from contribution_analytics.http_client import GitHubHTTP, safe_url
 def test_pagination_and_session_reuse(monkeypatch):
     """Every page is consumed, using one session in a single worker."""
     client = GitHubHTTP("fixture")
-    responses = iter([SimpleNamespace(json=lambda: [{"id": 1}],
-                                      links={"next": {"url": "https://api.github.com/a?page=2"}}),
-                      SimpleNamespace(json=lambda: [{"id": 2}], links={})])
+    responses = iter(
+        [
+            SimpleNamespace(json=lambda: [{"id": 1}], links={"next": {"url": "https://api.github.com/a?page=2"}}),
+            SimpleNamespace(json=lambda: [{"id": 2}], links={}),
+        ]
+    )
     monkeypatch.setattr(client, "request", lambda *a, **kw: next(responses))
     assert client.session() is client.session()
     assert client.pages("a") == [{"id": 1}, {"id": 2}]
@@ -27,14 +31,19 @@ def test_conditional_pages_and_private_projection(tmp_path, monkeypatch):
     client.auth_scope = "scope"
     endpoint = "repos/org/repo/issues?per_page=1"
     item = {"id": 1, "number": 1, "body": "private body", "title": "private title"}
-    responses = iter([
-        SimpleNamespace(status_code=200, json=lambda: [item], links={}, headers={"ETag": '"abc"'}),
-        SimpleNamespace(status_code=304, links={}, headers={}),
-        SimpleNamespace(status_code=200, json=lambda: [item],
-                        links={"next": {"url": "https://api.github.com/repos/org/repo/issues?per_page=1&page=2"}},
-                        headers={"ETag": '"abc"'}),
-        SimpleNamespace(status_code=200, json=lambda: [{"id": 2, "number": 2}], links={}, headers={}),
-    ])
+    responses = iter(
+        [
+            SimpleNamespace(status_code=200, json=lambda: [item], links={}, headers={"ETag": '"abc"'}),
+            SimpleNamespace(status_code=304, links={}, headers={}),
+            SimpleNamespace(
+                status_code=200,
+                json=lambda: [item],
+                links={"next": {"url": "https://api.github.com/repos/org/repo/issues?per_page=1&page=2"}},
+                headers={"ETag": '"abc"'},
+            ),
+            SimpleNamespace(status_code=200, json=lambda: [{"id": 2, "number": 2}], links={}, headers={}),
+        ]
+    )
     calls = []
 
     def request(url, **kwargs):

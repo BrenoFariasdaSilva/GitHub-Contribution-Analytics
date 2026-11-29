@@ -1,4 +1,5 @@
 """Verify that setup stamps are positive-only, exact and bounded in age."""
+
 from scripts import setup_cache
 
 

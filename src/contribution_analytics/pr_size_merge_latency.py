@@ -1,4 +1,5 @@
 """Paired PR size and latency observations from existing deep GitHub snapshots."""
+
 import pandas as pd
 
 
@@ -31,8 +32,7 @@ def paired_prs(ctx, *, review: bool = False) -> pd.DataFrame:
                 latency = (merged - pd.Timestamp(pr["created_at"])).total_seconds() / 3600
             if latency is None or not 0 <= latency < float("inf"):
                 continue
-            rows.append({"repo": item["name"], "number": pr["number"], "churn": add + delete,
-                         "latency_hours": latency})
+            rows.append({"repo": item["name"], "number": pr["number"], "churn": add + delete, "latency_hours": latency})
     result = pd.DataFrame(rows)
     if result.empty:
         return result
@@ -41,8 +41,11 @@ def paired_prs(ctx, *, review: bool = False) -> pd.DataFrame:
     correlations = {}
     for repo, group in result.groupby("repo"):
         ranks = group[["churn", "latency_hours"]].rank()
-        correlations[repo] = (ranks.churn.corr(ranks.latency_hours) if len(ranks) >= 3
-                              and ranks.churn.nunique() > 1 and ranks.latency_hours.nunique() > 1 else None)
+        correlations[repo] = (
+            ranks.churn.corr(ranks.latency_hours)
+            if len(ranks) >= 3 and ranks.churn.nunique() > 1 and ranks.latency_hours.nunique() > 1
+            else None
+        )
     result["spearman_rho"] = result.repo.map(correlations)
     return result
 

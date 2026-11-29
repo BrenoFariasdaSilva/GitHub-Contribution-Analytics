@@ -1,4 +1,5 @@
 """Test the portable setup without changing the host system."""
+
 import subprocess
 
 from scripts import bootstrap
@@ -34,7 +35,8 @@ def test_bootstrap_run_order(monkeypatch):
     bootstrap.main()
     stages = [" ".join(call) for call in calls]
     assert next(i for i, c in enumerate(stages) if "ensure-configured-gh" in c) < next(
-        i for i, c in enumerate(stages) if "main.py analyze" in c)
+        i for i, c in enumerate(stages) if "main.py analyze" in c
+    )
     assert "main.py export" in stages[-2]
     assert calls[-1] == ("venv-python", "launch")
 

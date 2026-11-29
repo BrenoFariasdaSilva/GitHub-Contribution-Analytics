@@ -12,11 +12,17 @@ from contribution_analytics.gh_executable import gh_executable, local_gh
 from scripts import gh_release, project_setup
 
 
-@pytest.mark.parametrize(("system", "machine", "suffix"), [
-    ("Linux", "x86_64", "linux_amd64.tar.gz"), ("Linux", "aarch64", "linux_arm64.tar.gz"),
-    ("Darwin", "arm64", "macOS_arm64.zip"), ("Darwin", "x86_64", "macOS_amd64.zip"),
-    ("Windows", "AMD64", "windows_amd64.zip"), ("Windows", "ARM64", "windows_arm64.zip"),
-])
+@pytest.mark.parametrize(
+    ("system", "machine", "suffix"),
+    [
+        ("Linux", "x86_64", "linux_amd64.tar.gz"),
+        ("Linux", "aarch64", "linux_arm64.tar.gz"),
+        ("Darwin", "arm64", "macOS_arm64.zip"),
+        ("Darwin", "x86_64", "macOS_amd64.zip"),
+        ("Windows", "AMD64", "windows_amd64.zip"),
+        ("Windows", "ARM64", "windows_arm64.zip"),
+    ],
+)
 def test_release_asset(system, machine, suffix):
     """Use official release naming for each major operating system and architecture."""
     assert gh_release.release_asset(system, machine, "2.100.0") == f"gh_2.100.0_{suffix}"
@@ -45,9 +51,11 @@ def test_zip_and_tar_checksum_verification():
 
 def test_fallback_and_managed_path(tmp_path: Path, monkeypatch):
     """The managed fallback works without a package manager and is selected by analysis."""
+
     def unavailable():
         """Simulate the absence of a supported package manager."""
         raise RuntimeError("no manager")
+
     monkeypatch.setattr(project_setup, "gh_available", lambda: False)
     monkeypatch.setattr(project_setup, "gh_installation_command", unavailable)
     invoked = []

@@ -1,4 +1,5 @@
 """Supervise the local refresh pipeline and publish a status for the running dashboard."""
+
 from __future__ import annotations
 
 import subprocess
@@ -15,8 +16,9 @@ from contribution_analytics.snapshots import exclusive_lock  # noqa: E402
 
 def status(stage: str) -> None:
     """Write only non-sensitive phase and timestamp information."""
-    write_json(ROOT / "data" / "cache" / "refresh-status.json",
-               {"stage": stage, "at": datetime.now(timezone.utc).isoformat()})
+    write_json(
+        ROOT / "data" / "cache" / "refresh-status.json", {"stage": stage, "at": datetime.now(timezone.utc).isoformat()}
+    )
 
 
 def main() -> None:

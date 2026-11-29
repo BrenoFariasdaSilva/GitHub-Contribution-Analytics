@@ -1,4 +1,5 @@
 """Distribution-based change metrics from ordinary commit observations."""
+
 from __future__ import annotations
 
 import math
@@ -16,10 +17,18 @@ def change_sizes(ctx) -> pd.DataFrame:
         group = commits[commits.repo == repo]
         churn = group.additions + group.deletions
         count = len(group)
-        row = {"repo": repo, "commits": count, "mean_churn": churn.mean(), "median_churn": churn.median(),
-               "p75_churn": churn.quantile(.75), "p90_churn": churn.quantile(.90), "p95_churn": churn.quantile(.95),
-               "iqr": churn.quantile(.75) - churn.quantile(.25), "large_commits_500": int((churn >= 500).sum()),
-               "large_commit_pct": 100 * (churn >= 500).sum() / count if count else None}
+        row = {
+            "repo": repo,
+            "commits": count,
+            "mean_churn": churn.mean(),
+            "median_churn": churn.median(),
+            "p75_churn": churn.quantile(0.75),
+            "p90_churn": churn.quantile(0.90),
+            "p95_churn": churn.quantile(0.95),
+            "iqr": churn.quantile(0.75) - churn.quantile(0.25),
+            "large_commits_500": int((churn >= 500).sum()),
+            "large_commit_pct": 100 * (churn >= 500).sum() / count if count else None,
+        }
         if "files_changed" in group:
             row["median_files"] = group.files_changed.median()
         files = ctx.files[ctx.files.repo == repo] if "repo" in ctx.files else ctx.files

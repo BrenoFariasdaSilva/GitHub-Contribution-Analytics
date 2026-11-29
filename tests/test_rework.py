@@ -1,4 +1,5 @@
 """Synthetic line provenance and incremental collection tests."""
+
 import os
 import subprocess
 from datetime import date
@@ -44,8 +45,9 @@ def test_survival_censoring():
     from contribution_analytics.survival import half_life, survival_table
 
     t = 1735689600  # 2025-01-01 UTC
-    cohorts = pd.DataFrame([{"repo": "a", "sha": "x", "at": t, "lines": 10},
-                            {"repo": "a", "sha": "y", "at": t + 8 * 86400, "lines": 20}])
+    cohorts = pd.DataFrame(
+        [{"repo": "a", "sha": "x", "at": t, "lines": 10}, {"repo": "a", "sha": "y", "at": t + 8 * 86400, "lines": 20}]
+    )
     events = pd.DataFrame([{"repo": "a", "origin": "x", "origin_at": t, "at": t + 2 * 86400, "lines": 6}])
     coverage = pd.DataFrame([{"repo": "a", "state": "available", "observed_at": t + 10 * 86400}])
     result = survival_table(events, cohorts, coverage, date(2025, 1, 1), date(2025, 1, 10), "UTC", [7])
@@ -61,10 +63,13 @@ def test_historical_size_and_hotspot(tmp_path):
     from contribution_analytics.rework import historical_sizes, rework_hotspots
 
     t = 1735689600
-    entry = {"state": "available", "observed_at": t + 10 * 86400,
-             "sizes": [{"at": t, "loc": 10}, {"at": t + 86400, "loc": 12}],
-             "cohorts": [{"at": t, "lines": 10}, {"at": t + 86400, "lines": 4}],
-             "events": [{"at": t + 86400, "origin_at": t, "lines": 2, "path": "src/a.py"}]}
+    entry = {
+        "state": "available",
+        "observed_at": t + 10 * 86400,
+        "sizes": [{"at": t, "loc": 10}, {"at": t + 86400, "loc": 12}],
+        "cohorts": [{"at": t, "lines": 10}, {"at": t + 86400, "lines": 4}],
+        "events": [{"at": t + 86400, "origin_at": t, "lines": 2, "path": "src/a.py"}],
+    }
     result = historical_sizes([{"name": "a", "rework": entry}], ["a"], date(2025, 1, 2), date(2025, 1, 3), "UTC")
     assert result.start_loc.iloc[0] == 10 and result.end_loc.iloc[0] == 12
     assert result.relative_churn_start_loc_pct.iloc[0] == 60

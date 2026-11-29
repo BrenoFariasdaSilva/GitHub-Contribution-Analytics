@@ -21,23 +21,44 @@ from contribution_analytics.workspaces import tab_export_dir
 
 def record(number, created, closed=None, merged=None, bot=False):
     """Construct a normalized cached record with optional lifecycle timestamps."""
-    return dict(number=number, author="ci[bot]" if bot else "alice", is_bot=bot,
-                state="merged" if merged else "closed" if closed else "open", created_at=created,
-                closed_at=closed, merged_at=merged)
+    return dict(
+        number=number,
+        author="ci[bot]" if bot else "alice",
+        is_bot=bot,
+        state="merged" if merged else "closed" if closed else "open",
+        created_at=created,
+        closed_at=closed,
+        merged_at=merged,
+    )
 
 
 @pytest.mark.parametrize("kind,calculate", [("issues", issue_lifecycle), ("pulls", pr_lifecycle)])
-@pytest.mark.parametrize("rows,humans_only,expected", [
-    ([], False, 0),
-    ([record(1, "2025-01-02T01:00:00Z")], False, 1),
-    ([record(1, "2025-01-02T01:00:00Z", bot=True)], True, 0),
-])
+@pytest.mark.parametrize(
+    "rows,humans_only,expected",
+    [
+        ([], False, 0),
+        ([record(1, "2025-01-02T01:00:00Z")], False, 1),
+        ([record(1, "2025-01-02T01:00:00Z", bot=True)], True, 0),
+    ],
+)
 def test_no_resolution_dates(kind, calculate, rows, humans_only, expected):
     """Available empty and open-only snapshots produce zero events, not a date dtype exception."""
-    ctx = SimpleNamespace(metadata=[{"name": "r", "github": {"fetched_at": "2025-01-05T00:00:00Z",
-                          kind: {"state": "available", "reason": "ok", "records": rows}}}],
-                          repositories=["r"], timezone="America/Sao_Paulo", humans_only=humans_only,
-                          start=date(2025, 1, 1), end=date(2025, 1, 1))
+    ctx = SimpleNamespace(
+        metadata=[
+            {
+                "name": "r",
+                "github": {
+                    "fetched_at": "2025-01-05T00:00:00Z",
+                    kind: {"state": "available", "reason": "ok", "records": rows},
+                },
+            }
+        ],
+        repositories=["r"],
+        timezone="America/Sao_Paulo",
+        humans_only=humans_only,
+        start=date(2025, 1, 1),
+        end=date(2025, 1, 1),
+    )
     result = calculate(ctx).iloc[0]
     assert result.opened == result.currently_open == expected
     assert result.resolved == result.resolution_n == 0
@@ -51,15 +72,28 @@ def test_no_resolution_dates(kind, calculate, rows, humans_only, expected):
 @pytest.mark.parametrize("kind,calculate", [("issues", issue_lifecycle), ("pulls", pr_lifecycle)])
 def test_resolution_local_date_boundaries(kind, calculate):
     """Both endpoints are inclusive local dates; UTC-midnight-adjacent events are counted correctly."""
-    rows = [record(1, "2025-01-01T02:00:00Z", "2025-01-01T03:00:00Z"),
-            record(2, "2025-01-01T03:00:00Z", "2025-01-02T02:59:59Z",
-                   "2025-01-02T02:59:59Z" if kind == "pulls" else None),
-            record(3, "2025-01-01T04:00:00Z", "2025-01-02T03:00:00Z"),
-            record(4, "2025-01-02T01:00:00Z")]
-    ctx = SimpleNamespace(metadata=[{"name": "r", "github": {"fetched_at": "2025-01-05T00:00:00Z",
-                          kind: {"state": "available", "reason": "ok", "records": rows}}}],
-                          repositories=["r"], timezone="America/Sao_Paulo", humans_only=False,
-                          start=date(2025, 1, 1), end=date(2025, 1, 1))
+    rows = [
+        record(1, "2025-01-01T02:00:00Z", "2025-01-01T03:00:00Z"),
+        record(2, "2025-01-01T03:00:00Z", "2025-01-02T02:59:59Z", "2025-01-02T02:59:59Z" if kind == "pulls" else None),
+        record(3, "2025-01-01T04:00:00Z", "2025-01-02T03:00:00Z"),
+        record(4, "2025-01-02T01:00:00Z"),
+    ]
+    ctx = SimpleNamespace(
+        metadata=[
+            {
+                "name": "r",
+                "github": {
+                    "fetched_at": "2025-01-05T00:00:00Z",
+                    kind: {"state": "available", "reason": "ok", "records": rows},
+                },
+            }
+        ],
+        repositories=["r"],
+        timezone="America/Sao_Paulo",
+        humans_only=False,
+        start=date(2025, 1, 1),
+        end=date(2025, 1, 1),
+    )
     result = calculate(ctx).iloc[0]
     assert result.opened == 3 and result.resolved == result.resolution_n == 2
     assert result.currently_open == result.open_age_n == 1
@@ -71,9 +105,10 @@ def test_resolution_local_date_boundaries(kind, calculate):
 def test_calendar_mask_skipped_midnight_and_optional_bounds():
     """Local dates remain inclusive when daylight saving skips midnight."""
     day = date(2018, 11, 4)
-    timestamps = pd.Series(["2018-11-04T02:59:59Z", "2018-11-04T03:00:00Z",
-                            "2018-11-05T01:59:59Z", "2018-11-05T02:00:00Z", None],
-                           index=[7, 7, 9, 10, 11])
+    timestamps = pd.Series(
+        ["2018-11-04T02:59:59Z", "2018-11-04T03:00:00Z", "2018-11-05T01:59:59Z", "2018-11-05T02:00:00Z", None],
+        index=[7, 7, 9, 10, 11],
+    )
     tz = "America/Sao_Paulo"
     assert calendar_mask(timestamps, tz, day, day).tolist() == [False, True, True, False, False]
     assert calendar_mask(timestamps, tz, start=day).tolist() == [False, True, True, True, False]
@@ -98,19 +133,29 @@ def test_analyze_export_all_collectors_with_open_only_and_empty_repositories(tmp
     for name in ("open-only", "empty", "mixed"):
         repository = tmp_path / name
         repository.mkdir()
-        for arguments in [("init", "-b", "main"), ("config", "user.name", "Alice"),
-                          ("config", "user.email", "alice@example.test")]:
+        for arguments in [
+            ("init", "-b", "main"),
+            ("config", "user.name", "Alice"),
+            ("config", "user.email", "alice@example.test"),
+        ]:
             subprocess.run(["git", "-C", str(repository), *arguments], check=True, capture_output=True)
-        (repository / "sample.py").write_text('def greet():\n    """Return a greeting."""\n    return 1\n',
-                                               encoding="utf-8")
+        (repository / "sample.py").write_text(
+            'def greet():\n    """Return a greeting."""\n    return 1\n', encoding="utf-8"
+        )
         subprocess.run(["git", "-C", str(repository), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(repository), "commit", "-m", "feat: init"], check=True,
-                       capture_output=True)
+        subprocess.run(["git", "-C", str(repository), "commit", "-m", "feat: init"], check=True, capture_output=True)
         tabs[name] = {"repositories": {name: {"path": str(repository), "github": f"Owner/{name}"}}}
     settings = tmp_path / "settings.yaml"
-    config = {"tabs": tabs, "timezone": "America/Sao_Paulo", "github_enabled": True,
-              "github_deep_enabled": True, "github_actions_enabled": True, "rework_enabled": True,
-              "ownership_enabled": True, "code_quality_enabled": True}
+    config = {
+        "tabs": tabs,
+        "timezone": "America/Sao_Paulo",
+        "github_enabled": True,
+        "github_deep_enabled": True,
+        "github_actions_enabled": True,
+        "rework_enabled": True,
+        "ownership_enabled": True,
+        "code_quality_enabled": True,
+    }
     settings.write_text(yaml.safe_dump(config), encoding="utf-8")
 
     def pages(endpoint, **kwargs):
@@ -121,13 +166,27 @@ def test_analyze_export_all_collectors_with_open_only_and_empty_repositories(tmp
             return []
         if "/empty/" in endpoint:
             return []
-        rows = [{"number": 1, "state": "open", "created_at": "2025-01-01T00:00:00Z",
-                 "closed_at": None, "merged_at": None, "user": {"login": "alice"}}]
+        rows = [
+            {
+                "number": 1,
+                "state": "open",
+                "created_at": "2025-01-01T00:00:00Z",
+                "closed_at": None,
+                "merged_at": None,
+                "user": {"login": "alice"},
+            }
+        ]
         if "/mixed/" in endpoint:
-            rows.append({"number": 2, "state": "closed", "created_at": "2025-01-01T00:00:00Z",
-                         "closed_at": "2025-01-03T00:00:00Z",
-                         "merged_at": "2025-01-03T00:00:00Z" if "/pulls?" in endpoint else None,
-                         "user": {"login": "alice"}})
+            rows.append(
+                {
+                    "number": 2,
+                    "state": "closed",
+                    "created_at": "2025-01-01T00:00:00Z",
+                    "closed_at": "2025-01-03T00:00:00Z",
+                    "merged_at": "2025-01-03T00:00:00Z" if "/pulls?" in endpoint else None,
+                    "user": {"login": "alice"},
+                }
+            )
         return rows
 
     monkeypatch.setattr(main, "ROOT", tmp_path)

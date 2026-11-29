@@ -46,8 +46,13 @@ def run_git(repo: Path, *args: str, input_text: str | None = None) -> str:
     if not repo.is_dir():
         raise ValueError(f"Repository directory does not exist: {repo}")
     completed = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-        check=False, input=input_text
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        input=input_text,
     )
     if completed.returncode:
         raise RuntimeError(completed.stderr.strip() or f"git {' '.join(args)} failed")
@@ -85,9 +90,14 @@ def excluded(path: str, config: dict[str, Any]) -> bool:
     pieces = Path(path).parts
     category = classify_path(path, config.get("generated_patterns", []))
     scope = config.get("file_scope", "all")
-    return (any(part in config["exclude_dirs"] for part in pieces) or Path(path).name in config["exclude_files"]
-            or scope == "source" and category != "source"
-            or scope == "source_and_tests" and category not in {"source", "test"})
+    return (
+        any(part in config["exclude_dirs"] for part in pieces)
+        or Path(path).name in config["exclude_files"]
+        or scope == "source"
+        and category != "source"
+        or scope == "source_and_tests"
+        and category not in {"source", "test"}
+    )
 
 
 def parse_numstat(lines: list[str]) -> tuple[int, int, int, list[str]]:
@@ -125,25 +135,43 @@ def numstat_records(body: str, config: dict[str, Any]) -> list[dict[str, Any]]:
         if excluded(path, config) or excluded(old_path, config):
             continue
         binary = added == "-" or deleted == "-"
-        rows.append({"path": path, "previous_path": old_path if old_path != path else "",
-                     "additions": 0 if binary else int(added), "deletions": 0 if binary else int(deleted),
-                     "is_binary": binary})
+        rows.append(
+            {
+                "path": path,
+                "previous_path": old_path if old_path != path else "",
+                "additions": 0 if binary else int(added),
+                "deletions": 0 if binary else int(deleted),
+                "is_binary": binary,
+            }
+        )
     return rows
 
 
 def analyze_repo(
-    name: str, repo: Path, config: dict[str, Any], ref: str | None = None,
-    *, cache: Path | None = None, progress: Callable[[str], None] | None = None, fresh: bool = False,
+    name: str,
+    repo: Path,
+    config: dict[str, Any],
+    ref: str | None = None,
+    *,
+    cache: Path | None = None,
+    progress: Callable[[str], None] | None = None,
+    fresh: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Extract unique commits and changed files from an arbitrary Git repository."""
     if not (repo / ".git").exists():
         raise ValueError(f"Not a Git repository: {repo}")
     fmt = FIELD.join(["%H", "%P", "%an", "%ae", "%cn", "%ce", "%aI", "%cI", "%s", "%D"])
     scope = config.get("history_scope", "all_refs")
-    args = [ref] if ref is not None else {
-        "all_refs": ["--all"], "default_branch": [default_ref(repo)], "head": ["HEAD"],
-        "first_parent": ["--first-parent", default_ref(repo)],
-    }[scope]
+    args = (
+        [ref]
+        if ref is not None
+        else {
+            "all_refs": ["--all"],
+            "default_branch": [default_ref(repo)],
+            "head": ["HEAD"],
+            "first_parent": ["--first-parent", default_ref(repo)],
+        }[scope]
+    )
     chunks = history_records(repo, args, fmt, RECORD, FIELD, run_git, cache, progress, fresh)
     commits: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
@@ -192,11 +220,19 @@ def analyze_repo(
         commits.append(item)
         for row in changed:
             path = row["path"]
-            files.append({**row, "repo": name, "sha": values[0], "author_date": values[6],
-                          "contributor": author, "directory": str(Path(path).parent),
-                          "language": classify_language(path),
-                          "file_category": classify_path(path, config.get("generated_patterns", [])),
-                          "is_merge": item["is_merge"]})
+            files.append(
+                {
+                    **row,
+                    "repo": name,
+                    "sha": values[0],
+                    "author_date": values[6],
+                    "contributor": author,
+                    "directory": str(Path(path).parent),
+                    "language": classify_language(path),
+                    "file_category": classify_path(path, config.get("generated_patterns", [])),
+                    "is_merge": item["is_merge"],
+                }
+            )
     refs = run_git(
         repo, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes", "refs/tags"
     ).splitlines()
@@ -213,12 +249,44 @@ def analyze_repo(
         "analyzed_at": datetime.now().astimezone().isoformat(),
     }
     commit_columns = [
-        "repo", "sha", "parents", "author_name", "author_email", "committer_name", "committer_email",
-        "author_date", "committer_date", "message", "refs", "contributor", "is_bot", "is_merge", "commit_type",
-        "scope", "breaking", "additions", "deletions", "binary_files", "files_changed", "reverts_sha",
+        "repo",
+        "sha",
+        "parents",
+        "author_name",
+        "author_email",
+        "committer_name",
+        "committer_email",
+        "author_date",
+        "committer_date",
+        "message",
+        "refs",
+        "contributor",
+        "is_bot",
+        "is_merge",
+        "commit_type",
+        "scope",
+        "breaking",
+        "additions",
+        "deletions",
+        "binary_files",
+        "files_changed",
+        "reverts_sha",
     ]
-    file_columns = ["repo", "sha", "author_date", "contributor", "path", "directory", "language", "is_merge",
-                    "previous_path", "additions", "deletions", "is_binary", "file_category"]
+    file_columns = [
+        "repo",
+        "sha",
+        "author_date",
+        "contributor",
+        "path",
+        "directory",
+        "language",
+        "is_merge",
+        "previous_path",
+        "additions",
+        "deletions",
+        "is_binary",
+        "file_category",
+    ]
     return pd.DataFrame(commits, columns=commit_columns), pd.DataFrame(files, columns=file_columns), meta
 
 
@@ -251,8 +319,17 @@ def current_loc(name: str, repo: Path, config: dict[str, Any]) -> pd.DataFrame:
                 "comment_loc": comments,
             }
         )
-    columns = ["repo", "path", "directory", "language", "physical_loc", "nonempty_loc", "blank_loc", "comment_loc",
-               "file_category"]
+    columns = [
+        "repo",
+        "path",
+        "directory",
+        "language",
+        "physical_loc",
+        "nonempty_loc",
+        "blank_loc",
+        "comment_loc",
+        "file_category",
+    ]
     return pd.DataFrame(rows, columns=columns)
 
 
@@ -262,8 +339,10 @@ def save_data(
     """Persist local analysis cache files, including private local metadata."""
     with new_snapshot(output) as folder:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            jobs = [pool.submit(frame.to_csv, folder / f"{label}.csv", index=False)
-                    for label, frame in {"commits": commits, "files": files, "loc": loc}.items()]
+            jobs = [
+                pool.submit(frame.to_csv, folder / f"{label}.csv", index=False)
+                for label, frame in {"commits": commits, "files": files, "loc": loc}.items()
+            ]
             (folder / "metadata.json").write_text(json.dumps(metadata, separators=(",", ":")), encoding="utf-8")
             for job in jobs:
                 job.result()  # Publish the generation only after every writer succeeds.
@@ -272,8 +351,10 @@ def save_data(
 def load_data(output: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[dict[str, Any]]]:
     """Load locally cached analysis data and normalize commit timestamps."""
     output = snapshot_path(output)
-    frames = [pd.read_csv(output / f"{label}.csv", dtype={"repo": str}, memory_map=True)
-              for label in ("commits", "files", "loc")]
+    frames = [
+        pd.read_csv(output / f"{label}.csv", dtype={"repo": str}, memory_map=True)
+        for label in ("commits", "files", "loc")
+    ]
     commits = frames[0]
     for column in ("author_date", "committer_date"):
         if column in commits:

@@ -17,16 +17,29 @@ AUTH = {"state": "available", "reason": "authenticated"}
 
 def row(number=1, *, state="open", closed=None, merged=None, login="Alice", bot=False):
     """Build the subset of a REST issue or PR payload consumed by analytics."""
-    return {"number": number, "state": state, "created_at": "2025-01-02T02:00:00Z", "closed_at": closed,
-            "merged_at": merged, "user": {"login": login, "type": "Bot" if bot else "User"}}
+    return {
+        "number": number,
+        "state": state,
+        "created_at": "2025-01-02T02:00:00Z",
+        "closed_at": closed,
+        "merged_at": merged,
+        "user": {"login": login, "type": "Bot" if bot else "User"},
+    }
 
 
-@pytest.mark.parametrize(("url", "expected"), [
-    ("https://github.com/Org/Repo.git", "Org/Repo"), ("git@github.com:Org/Repo.git", "Org/Repo"),
-    ("ssh://git@github.com/Org/Repo", "Org/Repo"), ("https://github.com.evil.test/Org/Repo", None),
-    ("https://gitlab.com/Org/Repo", None), ("https://github.com/Org/Repo/issues", None),
-    ("https://github.com/Org/..", None), ("file:///tmp/Repo", None),
-])
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://github.com/Org/Repo.git", "Org/Repo"),
+        ("git@github.com:Org/Repo.git", "Org/Repo"),
+        ("ssh://git@github.com/Org/Repo", "Org/Repo"),
+        ("https://github.com.evil.test/Org/Repo", None),
+        ("https://gitlab.com/Org/Repo", None),
+        ("https://github.com/Org/Repo/issues", None),
+        ("https://github.com/Org/..", None),
+        ("file:///tmp/Repo", None),
+    ],
+)
 def test_remote_identity(url, expected):
     """Recognize only GitHub.com repository URLs."""
     assert github.github_from_url(url) == expected
@@ -44,14 +57,16 @@ def test_repository_resolution(monkeypatch, tmp_path):
 def test_paginated_rest_and_no_partial_results(monkeypatch):
     """Read consecutive API pages, and reject truncated and failed later pages."""
     seen = []
+
     def run(*args):
         """Capture exact read-only CLI arguments and return two pages."""
         seen.append(args)
         return SimpleNamespace(returncode=0, stdout='[{"number":1}]\n[{"number":2}]', stderr="")
+
     monkeypatch.setattr(github, "gh_run", run)
     assert github.api_pages("repos/Org/Repo/issues?state=all&per_page=100") == [{"number": 1}, {"number": 2}]
     assert seen[0][:6] == ("api", "--hostname", "github.com", "--method", "GET", "--paginate")
-    monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=0, stdout='[] [', stderr=""))
+    monkeypatch.setattr(github, "gh_run", lambda *a: SimpleNamespace(returncode=0, stdout="[] [", stderr=""))
     with pytest.raises(ValueError):
         github.api_pages("endpoint")
     monkeypatch.setattr(
@@ -67,10 +82,17 @@ def test_normalization_and_events():
     issue = row(1, state="closed", closed="2025-01-04T01:00:00Z")
     pr = {**row(2), "pull_request": {}}
     assert len(github.normalize_records([issue, pr, issue], "issues", [])) == 1
-    pulls = [row(1, state="closed", closed="2025-01-03T01:00:00Z", merged="2025-01-03T01:00:00Z"),
-             row(2, state="closed", closed="2025-01-04T01:00:00Z", login="ci[bot]"), row(3)]
-    snapshot = {"name": "a", "github": {"pulls": {"state": "available", "reason": "ok",
-                "records": github.normalize_records(pulls, "pulls", [])}}}
+    pulls = [
+        row(1, state="closed", closed="2025-01-03T01:00:00Z", merged="2025-01-03T01:00:00Z"),
+        row(2, state="closed", closed="2025-01-04T01:00:00Z", login="ci[bot]"),
+        row(3),
+    ]
+    snapshot = {
+        "name": "a",
+        "github": {
+            "pulls": {"state": "available", "reason": "ok", "records": github.normalize_records(pulls, "pulls", [])}
+        },
+    }
     frame, coverage = github.snapshot_data([snapshot], ["a", "missing"], "pulls")
     assert [c["state"] for c in coverage] == ["available", "unavailable"]
     assert frame.state.tolist() == ["merged", "closed", "open"] and frame.is_bot.tolist() == [False, True, False]
@@ -82,11 +104,13 @@ def test_normalization_and_events():
 
 def test_collection_independent_failure_and_disabled(monkeypatch, tmp_path):
     """A failure in issues does not erase successful PRs, and disabled mode makes no requests."""
+
     def pages(endpoint):
         """Simulate a disabled issue tracker and an accessible PR list."""
         if "/issues?" in endpoint:
             raise RuntimeError("GitHub endpoint disabled")
         return []
+
     monkeypatch.setattr(github, "api_pages", pages)
     result = github.collect_github({"github": "Org/Repo"}, tmp_path, {}, AUTH)
     assert result["issues"]["state"] == "unavailable" and result["pulls"]["state"] == "available"
@@ -103,8 +127,9 @@ def test_auth_status_handles_missing_and_old_cli(monkeypatch):
     monkeypatch.setattr(github, "gh_executable", lambda _: None)
     assert github.github_status()["state"] == "unavailable"
     monkeypatch.setattr(github, "gh_executable", lambda _: "gh")
-    results = iter([SimpleNamespace(returncode=1, stderr="unknown flag: --active"),
-                    SimpleNamespace(returncode=0, stderr="secret")])
+    results = iter(
+        [SimpleNamespace(returncode=1, stderr="unknown flag: --active"), SimpleNamespace(returncode=0, stderr="secret")]
+    )
     monkeypatch.setattr(github, "gh_run", lambda *a: next(results))
     assert github.github_status()["state"] == "available"
 
@@ -116,10 +141,25 @@ def test_cli_partial_analysis_retains_other_repositories(tmp_path, monkeypatch):
     for name in ("one", "two"):
         repo = tmp_path / name
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        subprocess.run(["git", "-C", str(repo), "-c", "user.name=Tester", "-c", "user.email=test@example.invalid",
-                        "commit", "--allow-empty", "-qm", "initial"], check=True)
-        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", f"https://github.com/Org/{name}.git"],
-                       check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Tester",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "initial",
+            ],
+            check=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(repo), "remote", "add", "origin", f"https://github.com/Org/{name}.git"], check=True
+        )
         repos[name] = {"repositories": {name: {"path": str(repo)}}}
     settings.write_text(yaml.safe_dump({"tabs": repos}), encoding="utf-8")
     monkeypatch.setattr(main, "ROOT", tmp_path)
@@ -138,10 +178,14 @@ def test_cli_partial_analysis_retains_other_repositories(tmp_path, monkeypatch):
 
 def test_event_filters_do_not_confuse_opening_and_closure_dates():
     """Date filtering is per event, authors use login, and bots are excluded independently."""
-    records = github.normalize_records([
-        row(1, state="closed", closed="2025-01-04T00:00:00Z", login="alice"),
-        row(2, state="closed", closed="2025-01-04T00:00:00Z", login="automation", bot=True),
-    ], "issues", [])
+    records = github.normalize_records(
+        [
+            row(1, state="closed", closed="2025-01-04T00:00:00Z", login="alice"),
+            row(2, state="closed", closed="2025-01-04T00:00:00Z", login="automation", bot=True),
+        ],
+        "issues",
+        [],
+    )
     metadata = [{"name": "repo", "github": {"issues": {"state": "available", "reason": "ok", "records": records}}}]
     frame, coverage = github.snapshot_data(metadata, ["repo"], "issues")
     events = github.filter_events(frame, "issues", "UTC", date(2025, 1, 4), date(2025, 1, 4), humans_only=True)
@@ -169,7 +213,7 @@ def test_real_subprocess_collection_with_fake_gh(tmp_path, monkeypatch, spaced_i
         interpreter = str(interpreter_path)
     executable = tmp_path / "gh"
     payload = tmp_path / "fake gh payload.py"
-    script = '''import json, os, sys
+    script = """import json, os, sys
 assert os.environ["GH_PROMPT_DISABLED"] == "1"
 assert "GH_DEBUG" not in os.environ
 args = sys.argv[1:]
@@ -180,7 +224,7 @@ assert args[6].endswith("?state=all&per_page=100")
 for n in [1, 2]:
     print(json.dumps([{"number": n, "state": "open", "created_at": "2025-01-01T00:00:00Z",
                        "closed_at": None, "merged_at": None, "user": {"login": "alice"}}]))
-'''
+"""
     payload.write_text(script, encoding="utf-8")
     # Kernel shebang parsing cannot quote an interpreter path containing spaces.
     # A POSIX shell wrapper preserves the chosen interpreter and every argument.
@@ -201,8 +245,7 @@ def test_incremental_snapshots(tmp_path, monkeypatch):
     """Merge updates without dropping history, and bypass the cache on strict full refresh."""
     first = {**row(1), "id": 100, "updated_at": "2025-01-02T00:00:00Z"}
     second = {**row(2), "id": 101, "updated_at": "2025-01-02T00:00:00Z"}
-    updated = {**first, "state": "closed", "closed_at": "2025-01-03T00:00:00Z",
-               "updated_at": "2025-01-03T00:00:00Z"}
+    updated = {**first, "state": "closed", "closed_at": "2025-01-03T00:00:00Z", "updated_at": "2025-01-03T00:00:00Z"}
     calls = []
 
     def pages(endpoint):
@@ -232,8 +275,22 @@ def test_parallel_repository_results_match_serial(tmp_path, monkeypatch):
     for name in ("a", "b", "c"):
         repo = tmp_path / name
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        subprocess.run(["git", "-C", str(repo), "-c", "user.name=Tester", "-c", "user.email=test@example.invalid",
-                        "commit", "--allow-empty", "-qm", "initial"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Tester",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "initial",
+            ],
+            check=True,
+        )
         repos[name] = {"path": str(repo)}
     settings = tmp_path / "settings.yaml"
     config = {"repositories": repos, "github_enabled": False}

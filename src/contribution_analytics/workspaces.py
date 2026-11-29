@@ -17,10 +17,7 @@ FILTER_PARAMS = ("repo", "repos", "contributor", "humans", "start", "end")
 def repository_tabs(config: dict[str, Any]) -> dict[str, list[str]]:
     """Return case-insensitively sorted tabs, or a single implicit tab for legacy settings."""
     if "tabs" in config:
-        return {
-            name: list(config["tabs"][name]["repositories"])
-            for name in sorted(config["tabs"], key=str.casefold)
-        }
+        return {name: list(config["tabs"][name]["repositories"]) for name in sorted(config["tabs"], key=str.casefold)}
     return {"All repositories": list(config["repositories"])}
 
 
@@ -29,9 +26,7 @@ def resolve_tab(tabs: dict[str, list[str]], requested: str | None) -> str:
     return requested if requested in tabs else next(iter(tabs))
 
 
-def switch_tab(
-    tabs: dict[str, list[str]], state: MutableMapping, params: MutableMapping
-) -> None:
+def switch_tab(tabs: dict[str, list[str]], state: MutableMapping, params: MutableMapping) -> None:
     """Reset group-dependent navigation only on a real switch; retain the current section."""
     selected = state.get("tab_selector")
     if selected not in tabs:

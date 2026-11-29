@@ -1,4 +1,5 @@
 """Read-only surviving-line attribution on an explicit committed tree."""
+
 from __future__ import annotations
 
 import re
@@ -83,8 +84,9 @@ def ownership_policy(repo: Path, config: dict) -> str | None:
     options = run_git(repo, "config", "--null", "--list").split("\0")
     if any(option.split("\n", 1)[0].lower().startswith(("mailmap.", "blame.")) for option in options):
         return None
-    return fingerprint(["ownership-v2", policy, file_digest(repo / ".mailmap"),
-                        config["aliases"], classification_signature(config)])
+    return fingerprint(
+        ["ownership-v2", policy, file_digest(repo / ".mailmap"), config["aliases"], classification_signature(config)]
+    )
 
 
 def unchanged_paths(repo: Path, old: str, head: str) -> set[str] | None:
@@ -94,22 +96,39 @@ def unchanged_paths(repo: Path, old: str, head: str) -> set[str] | None:
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", old):
         return None
     try:
-        revisions = [line.split() for line in run_git(repo, "rev-list", "--first-parent", "--parents",
-                                                       f"{old}..{head}").splitlines()]
+        revisions = [
+            line.split()
+            for line in run_git(repo, "rev-list", "--first-parent", "--parents", f"{old}..{head}").splitlines()
+        ]
         if not revisions or revisions[0][0] != head or any(len(row) != 2 for row in revisions):
             return None
         if revisions[-1][1] != old or any(a[1] != b[0] for a, b in zip(revisions, revisions[1:])):
             return None
-        changed = run_git(repo, "diff-tree", "--stdin", "--no-commit-id", "--name-only", "-r", "-z",
-                          "--no-renames", input_text="\n".join(row[0] for row in revisions) + "\n")
+        changed = run_git(
+            repo,
+            "diff-tree",
+            "--stdin",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "-z",
+            "--no-renames",
+            input_text="\n".join(row[0] for row in revisions) + "\n",
+        )
         return set(changed.split("\0")) - {""}
     except (RuntimeError, ValueError, OSError):
         return None
 
 
-def collect_ownership(repo: Path, config: dict, cache: Path,
-                      *, progress: Callable[[str], None] | None = None, fresh: bool = False,
-                      reader: BlobReader | None = None) -> dict:
+def collect_ownership(
+    repo: Path,
+    config: dict,
+    cache: Path,
+    *,
+    progress: Callable[[str], None] | None = None,
+    fresh: bool = False,
+    reader: BlobReader | None = None,
+) -> dict:
     """Reuse unchanged path attribution only across a proven single-parent history extension."""
     if not config.get("ownership_enabled", False):
         return {"state": "disabled", "reason": "Enable ownership_enabled."}
@@ -133,7 +152,7 @@ def collect_ownership(repo: Path, config: dict, cache: Path,
                 progress("using cached blame attribution for unchanged head and settings")
             return result
         rows, entries, failures, reused, computed = [], {}, 0, 0, 0
-        with (nullcontext(reader) if reader is not None else BlobReader(repo)) as reader:
+        with nullcontext(reader) if reader is not None else BlobReader(repo) as reader:
             for index, (mode, oid, path) in enumerate(tracked_blobs(repo, head), 1):
                 if progress and (index == 1 or index % 100 == 0):
                     progress(f"blame: scanned {index} tracked blobs")
@@ -141,8 +160,12 @@ def collect_ownership(repo: Path, config: dict, cache: Path,
                     continue
                 try:
                     cached = previous.get(path)
-                    if (path not in changed and isinstance(cached, dict) and cached.get("oid") == oid
-                            and isinstance(cached.get("records"), list)):
+                    if (
+                        path not in changed
+                        and isinstance(cached, dict)
+                        and cached.get("oid") == oid
+                        and isinstance(cached.get("records"), list)
+                    ):
                         records = cached["records"]
                         reused += 1
                     else:
@@ -151,17 +174,28 @@ def collect_ownership(repo: Path, config: dict, cache: Path,
                         counts = blame_counts(repo, head, path, config["aliases"]) if lines else Counter()
                         if sum(counts.values()) != len(lines):
                             raise ValueError("Blame coverage mismatch")
-                        records = [{"path": path, "contributor": name, "lines": count}
-                                   for name, count in counts.items()]
+                        records = [
+                            {"path": path, "contributor": name, "lines": count} for name, count in counts.items()
+                        ]
                     entries[path] = {"oid": oid, "records": records}
                     rows.extend(records)
                 except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
                     failures += 1
         state = "partial" if rows and failures else "unavailable" if failures else "available"
-        result = {"signature": signature, "state": state, "head": head, "records": rows, "failed_files": failures,
-                  "fetched_at": datetime.now(timezone.utc).isoformat(), "reason": f"{failures} files failed."}
-        if signature and not write_cache(cache, signature, {"head": head, "files": entries,
-                                                            "result": result}) and progress:
+        result = {
+            "signature": signature,
+            "state": state,
+            "head": head,
+            "records": rows,
+            "failed_files": failures,
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "reason": f"{failures} files failed.",
+        }
+        if (
+            signature
+            and not write_cache(cache, signature, {"head": head, "files": entries, "result": result})
+            and progress
+        ):
             progress("Blame cache could not be saved; results still collected.")
         if progress:
             progress(f"blame: {reused} unchanged files reused, {computed} processed, {failures} failed")
@@ -194,9 +228,18 @@ def ownership_rows(ctx) -> pd.DataFrame:
         cumulative = 0
         for index, (name, lines) in enumerate(totals.most_common(), 1):
             cumulative += lines
-            rows.append({"repo": item["name"], "contributor": name, "lines": lines, "share_pct": 100 * lines / total,
-                         "hhi": hhi, "rank": index, "cumulative_share_pct": 100 * cumulative / total,
-                         "contributors_to_50pct_lines": threshold_count})
+            rows.append(
+                {
+                    "repo": item["name"],
+                    "contributor": name,
+                    "lines": lines,
+                    "share_pct": 100 * lines / total,
+                    "hhi": hhi,
+                    "rank": index,
+                    "cumulative_share_pct": 100 * cumulative / total,
+                    "contributors_to_50pct_lines": threshold_count,
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -212,7 +255,15 @@ def ownership_files(ctx) -> pd.DataFrame:
         for path, group in pd.DataFrame(entry["records"]).groupby("path"):
             ranked = group.groupby("contributor").lines.sum().sort_values(ascending=False)
             total = ranked.sum()
-            rows.append({"repo": item["name"], "path": path, "contributors": len(ranked), "lines": int(total),
-                         "primary_contributor": ranked.index[0], "primary_share_pct": 100 * ranked.iloc[0] / total,
-                         "hhi": (ranked / total).pow(2).sum()})
+            rows.append(
+                {
+                    "repo": item["name"],
+                    "path": path,
+                    "contributors": len(ranked),
+                    "lines": int(total),
+                    "primary_contributor": ranked.index[0],
+                    "primary_share_pct": 100 * ranked.iloc[0] / total,
+                    "hhi": (ranked / total).pow(2).sum(),
+                }
+            )
     return pd.DataFrame(rows)

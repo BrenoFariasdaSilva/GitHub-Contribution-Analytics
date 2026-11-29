@@ -21,8 +21,15 @@ MAX_ARCHIVE = 128 * 1024 * 1024
 def release_asset(system: str, machine: str, version: str) -> str:
     """Map supported platform architectures to official GitHub CLI release names."""
     arch = {
-        "x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64",
-        "i386": "386", "i686": "386", "x86": "386", "armv6l": "armv6", "armv7l": "armv6",
+        "x86_64": "amd64",
+        "amd64": "amd64",
+        "aarch64": "arm64",
+        "arm64": "arm64",
+        "i386": "386",
+        "i686": "386",
+        "x86": "386",
+        "armv6l": "armv6",
+        "armv7l": "armv6",
     }.get(machine.lower())
     targets = {
         "Linux": ("linux", "tar.gz", {"amd64", "arm64", "386", "armv6"}),
@@ -58,14 +65,14 @@ def verified_binary(archive: bytes, manifest: bytes, asset: str, binary: str) ->
         raise RuntimeError("GitHub CLI release checksum mismatch or missing checksum")
     if asset.endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(archive)) as package:
-            matches = [info for info in package.infolist()
-                       if not info.is_dir() and PurePosixPath(info.filename).name == binary]
+            matches = [
+                info for info in package.infolist() if not info.is_dir() and PurePosixPath(info.filename).name == binary
+            ]
             if len(matches) != 1 or matches[0].file_size > MAX_ARCHIVE:
                 raise RuntimeError("Unexpected GitHub CLI ZIP contents")
             return package.read(matches[0])
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as package:
-        matches = [info for info in package.getmembers()
-                   if info.isfile() and PurePosixPath(info.name).name == binary]
+        matches = [info for info in package.getmembers() if info.isfile() and PurePosixPath(info.name).name == binary]
         if len(matches) != 1 or matches[0].size > MAX_ARCHIVE:
             raise RuntimeError("Unexpected GitHub CLI tar archive contents")
         stream = package.extractfile(matches[0])
@@ -99,6 +106,14 @@ def install_release(destination: Path) -> None:
             if result.returncode:
                 raise RuntimeError("Downloaded GitHub CLI executable failed its version check")
             os.replace(candidate, destination)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError,
-            zipfile.BadZipFile, subprocess.TimeoutExpired) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+        subprocess.TimeoutExpired,
+    ) as error:
         raise RuntimeError("Official GitHub CLI download failed; see https://cli.github.com/") from error

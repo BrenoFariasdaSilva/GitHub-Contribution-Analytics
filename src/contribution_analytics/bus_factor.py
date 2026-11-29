@@ -1,4 +1,5 @@
 """Surviving-line concentration proxy for codebase knowledge risk."""
+
 from collections import Counter
 
 import pandas as pd
@@ -23,6 +24,13 @@ def bus_factor(ctx) -> pd.DataFrame:
             cumulative += count
             if 2 * cumulative >= total:
                 break
-        rows.append({"repo": item["name"], "attributed_lines": total, "owners": len(ranked),
-                     "bus_factor_50": rank, "largest_owner_pct": 100 * ranked[0] / total})
+        rows.append(
+            {
+                "repo": item["name"],
+                "attributed_lines": total,
+                "owners": len(ranked),
+                "bus_factor_50": rank,
+                "largest_owner_pct": 100 * ranked[0] / total,
+            }
+        )
     return pd.DataFrame(rows)

@@ -50,8 +50,9 @@ def test_separate_collectors_overlap(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "collect_local", local)
     monkeypatch.setattr(main, "collect_network", network)
     with ThreadPoolExecutor(1) as cpu, ThreadPoolExecutor(1) as io:
-        result = main.analyze_repository(1, 1, "r", {"path": str(tmp_path)}, {}, {}, None, True,
-                                         local_pool=cpu, network_pool=io)
+        result = main.analyze_repository(
+            1, 1, "r", {"path": str(tmp_path)}, {}, {}, None, True, local_pool=cpu, network_pool=io
+        )
     assert result[3]["github"] == {}
 
 
@@ -87,10 +88,15 @@ def test_workflows_overlap_pr_collection(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "collect_workflows", workflows)
     monkeypatch.setattr(main, "collect_github", github)
     monkeypatch.setattr(main, "enrich_github", lambda *a, **kw: {})
-    config = {"github_deep_enabled": True, "github_workers": 4, "github_pr_cache_hours": 168,
-              "github_graphql_batch_size": 25}
-    result = main.collect_network("r", {}, tmp_path, config, "key", {"state": "disabled"},
-                                  None, True, False, lambda _: None)
+    config = {
+        "github_deep_enabled": True,
+        "github_workers": 4,
+        "github_pr_cache_hours": 168,
+        "github_graphql_batch_size": 25,
+    }
+    result = main.collect_network(
+        "r", {}, tmp_path, config, "key", {"state": "disabled"}, None, True, False, lambda _: None
+    )
     assert result["actions"]["state"] == "available"
 
 
@@ -98,21 +104,36 @@ def test_adaptive_batch_reduces_failed_query(monkeypatch):
     """An oversized batch retries smaller without losing a PR."""
     from contribution_analytics import correlation
 
-    prs = [{"number": i, "state": "merged", "created_at": "2025-01-01T00:00:00Z",
-            "merged_at": "2025-01-02T00:00:00Z"} for i in range(1, 5)]
+    prs = [
+        {"number": i, "state": "merged", "created_at": "2025-01-01T00:00:00Z", "merged_at": "2025-01-02T00:00:00Z"}
+        for i in range(1, 5)
+    ]
     sizes = []
 
     def collect(identity, batch):
         """Reject large queries, accept small ones."""
         sizes.append(len(batch))
-        return {i: {**correlation.pr_row(pr), "additions": 1, "review_state": "available",
-                    "detail_collected_at": "2025-01-02T00:00:00Z"}
-                for i, pr in batch} if len(batch) <= 2 else {}
+        return (
+            {
+                i: {
+                    **correlation.pr_row(pr),
+                    "additions": 1,
+                    "review_state": "available",
+                    "detail_collected_at": "2025-01-02T00:00:00Z",
+                }
+                for i, pr in batch
+            }
+            if len(batch) <= 2
+            else {}
+        )
 
     monkeypatch.setattr(correlation, "collect_batch", collect)
     monkeypatch.setattr(correlation, "api_pages", lambda *a, **kw: [])
-    snapshot = {"repository": "o/r", "pulls": {"state": "available", "records": prs},
-                "issues": {"state": "available", "records": []}}
+    snapshot = {
+        "repository": "o/r",
+        "pulls": {"state": "available", "records": prs},
+        "issues": {"state": "available", "records": []},
+    }
     result = correlation.enrich_github(snapshot, True, batch_size=4)
     assert sizes[:2] == [4, 2]
     assert [r["number"] for r in result["pulls"]] == [1, 2, 3, 4]
@@ -163,9 +184,16 @@ def test_graphql_population_preserves_rest_fields(monkeypatch):
     from contribution_analytics import github
 
     stamp = "2025-01-01T00:00:00Z"
-    node = {"fullDatabaseId": "4294967299", "number": 1, "state": "OPEN", "createdAt": stamp, "closedAt": None,
-            "updatedAt": stamp, "author": {"login": "alice", "__typename": "User"},
-            "labels": {"totalCount": 1, "pageInfo": {"hasNextPage": False}, "nodes": [{"name": "Bug"}]}}
+    node = {
+        "fullDatabaseId": "4294967299",
+        "number": 1,
+        "state": "OPEN",
+        "createdAt": stamp,
+        "closedAt": None,
+        "updatedAt": stamp,
+        "author": {"login": "alice", "__typename": "User"},
+        "labels": {"totalCount": 1, "pageInfo": {"hasNextPage": False}, "nodes": [{"name": "Bug"}]},
+    }
     connection = {"totalCount": 1, "nodes": [node], "pageInfo": {"hasNextPage": False}}
     monkeypatch.setattr(github, "graphql", lambda _: {"repository": {"issues": connection}})
     result = github.normalize_records(github.graphql_population("o/r", "issues"), "issues", [])
@@ -186,8 +214,9 @@ def test_incremental_blame_matches_porcelain(tmp_path, monkeypatch):
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "commit", "-m", "first"], check=True, capture_output=True)
     source.write_text("one\nnew\nthree\n")
-    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=Bob", "commit", "-am", "second"],
-                   check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "-c", "user.name=Bob", "commit", "-am", "second"], check=True, capture_output=True
+    )
     expected = porcelain_counts(tmp_path, "HEAD", source.name, {})
 
     def unexpected(*args):
@@ -205,8 +234,11 @@ def test_blob_cache_is_bounded_and_scoped(tmp_path):
     from contribution_analytics.blob_reader import BlobReader
 
     subprocess.run(["git", "-C", str(tmp_path), "init"], check=True, capture_output=True)
-    oid = subprocess.check_output(["git", "-C", str(tmp_path), "hash-object", "-w", "--stdin"],
-                                  input=b"hello").decode().strip()
+    oid = (
+        subprocess.check_output(["git", "-C", str(tmp_path), "hash-object", "-w", "--stdin"], input=b"hello")
+        .decode()
+        .strip()
+    )
     with BlobReader(tmp_path, max_bytes=5) as reader:
         assert reader.read(oid) == b"hello"
         assert reader.read(oid) == b"hello" and reader.bytes_used == 5

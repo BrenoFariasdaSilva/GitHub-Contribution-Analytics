@@ -93,14 +93,17 @@ if "tabs" in CONFIG:
         ".main .block-container { padding-top: 3.25rem; }</style>",
         unsafe_allow_html=True,
     )
-    active_tab = st.segmented_control(
-        "Repository tabs",
-        list(TABS),
-        default=active_tab,
-        key="tab_selector",
-        on_change=change_tab,
-        label_visibility="collapsed",
-    ) or active_tab
+    active_tab = (
+        st.segmented_control(
+            "Repository tabs",
+            list(TABS),
+            default=active_tab,
+            key="tab_selector",
+            on_change=change_tab,
+            label_visibility="collapsed",
+        )
+        or active_tab
+    )
     if st.query_params.get("tab") != active_tab:
         st.query_params["tab"] = active_tab
     st.divider()
@@ -123,26 +126,42 @@ def scoped_data(version: tuple, repositories: tuple, _frames: tuple):
 
 try:
     cache_dir = snapshot_path(ROOT / "data" / "processed")
-    cache_version = (str(cache_dir), *((cache_dir / name).stat().st_mtime_ns for name in
-                                      ("commits.csv", "files.csv", "loc.csv", "metadata.json")))
+    cache_version = (
+        str(cache_dir),
+        *((cache_dir / name).stat().st_mtime_ns for name in ("commits.csv", "files.csv", "loc.csv", "metadata.json")),
+    )
     all_commits, all_files, all_loc, all_metadata = data(cache_version, str(cache_dir))
-    commits, file_changes, loc, metadata = scoped_data(cache_version, tuple(TABS[active_tab]),
-                                                      (all_commits, all_files, all_loc, all_metadata))
+    commits, file_changes, loc, metadata = scoped_data(
+        cache_version, tuple(TABS[active_tab]), (all_commits, all_files, all_loc, all_metadata)
+    )
 except (FileNotFoundError, ValueError):
     st.error("No processed data. Run `python main.py analyze --repo all` first.")
     st.stop()
 
-if any((item.get("history_scope", "all_refs") != CONFIG["history_scope"]
-        or item.get("file_classification", classification_signature({"exclude_dirs": CONFIG["exclude_dirs"],
-                    "exclude_files": CONFIG["exclude_files"]})) != classification_signature(CONFIG))
-       for item in all_metadata):
+if any(
+    (
+        item.get("history_scope", "all_refs") != CONFIG["history_scope"]
+        or item.get(
+            "file_classification",
+            classification_signature(
+                {"exclude_dirs": CONFIG["exclude_dirs"], "exclude_files": CONFIG["exclude_files"]}
+            ),
+        )
+        != classification_signature(CONFIG)
+    )
+    for item in all_metadata
+):
     st.error("Cached history/file scope differs from settings. Run `make analyze` for all repositories.")
     st.stop()
 
-if any(item.get("source_signature") is not None and (
-        item["name"] not in CONFIG["repositories"] or
-        item["source_signature"] != source_signature(CONFIG["repositories"][item["name"]], CONFIG)
-) for item in all_metadata):
+if any(
+    item.get("source_signature") is not None
+    and (
+        item["name"] not in CONFIG["repositories"]
+        or item["source_signature"] != source_signature(CONFIG["repositories"][item["name"]], CONFIG)
+    )
+    for item in all_metadata
+):
     st.error("Cached repository configuration differs from settings. Run `make analyze` for all repositories.")
     st.stop()
 
@@ -205,9 +224,20 @@ url_page = st.query_params.get("page", "Overview")
 initial_page = url_page if url_page in pages else "Overview"
 url_repos = [value for value in st.query_params.get_all("repo") if value in available_repos]
 url_people = [value for value in st.query_params.get_all("contributor") if value in available_people]
+
+
 @st.cache_data(max_entries=24, show_spinner=False)
-def date_bounds(version: tuple, repositories: tuple, timezone: str, today, github_enabled: bool,
-                actions_enabled: bool, rework_enabled: bool, _commits, _metadata):
+def date_bounds(
+    version: tuple,
+    repositories: tuple,
+    timezone: str,
+    today,
+    github_enabled: bool,
+    actions_enabled: bool,
+    rework_enabled: bool,
+    _commits,
+    _metadata,
+):
     """Cache the available calendar extent for each snapshot, tab and collector policy."""
     local_dates = pd.to_datetime(_commits.author_date, utc=True).dt.tz_convert(timezone).dt.date
     # GitHub activity may predate or follow Git history (or exist without any local commits).
@@ -217,21 +247,33 @@ def date_bounds(version: tuple, repositories: tuple, timezone: str, today, githu
         known_dates.extend(github_events(github_records, kind, timezone).date.tolist())
     if github_enabled and actions_enabled:
         for item in _metadata:
-            known_dates.extend(pd.Timestamp(row["created_at"]).tz_convert(timezone).date()
-                               for row in item.get("actions", {}).get("records", []))
+            known_dates.extend(
+                pd.Timestamp(row["created_at"]).tz_convert(timezone).date()
+                for row in item.get("actions", {}).get("records", [])
+            )
     if rework_enabled:
         for item in _metadata:
             provenance = item.get("rework", {})
             if provenance.get("state") == "available":
-                known_dates.extend(pd.Timestamp(value, unit="s", tz="UTC").tz_convert(timezone).date()
-                                   for value in [provenance["observed_at"],
-                                                 *[r["at"] for r in provenance.get("cohorts", [])]])
+                known_dates.extend(
+                    pd.Timestamp(value, unit="s", tz="UTC").tz_convert(timezone).date()
+                    for value in [provenance["observed_at"], *[r["at"] for r in provenance.get("cohorts", [])]]
+                )
     return (min(known_dates), max(known_dates)) if known_dates else (today, today)
 
 
 today = pd.Timestamp.now(tz=TIMEZONE).date()
-minimum, maximum = date_bounds(cache_version, tuple(available_repos), TIMEZONE, today, CONFIG["github_enabled"],
-                               CONFIG["github_actions_enabled"], CONFIG["rework_enabled"], commits, metadata)
+minimum, maximum = date_bounds(
+    cache_version,
+    tuple(available_repos),
+    TIMEZONE,
+    today,
+    CONFIG["github_enabled"],
+    CONFIG["github_actions_enabled"],
+    CONFIG["rework_enabled"],
+    commits,
+    metadata,
+)
 try:
     initial_dates = (
         pd.Timestamp(st.query_params.get("start", minimum)).date(),
@@ -275,8 +317,11 @@ with st.sidebar:
         on_change=persist_navigation,
     )
     selected_people = st.multiselect(
-        "Contributors", available_people, default=url_people,
-        key=filter_key("contributor_filter"), on_change=persist_navigation
+        "Contributors",
+        available_people,
+        default=url_people,
+        key=filter_key("contributor_filter"),
+        on_change=persist_navigation,
     )
     human_only = st.checkbox(
         "Human contributors only",
@@ -295,18 +340,37 @@ with st.sidebar:
     if len(dates) != 2:
         st.stop()
 
+
 @st.cache_data(max_entries=24, show_spinner=False)
-def filtered_data(version: tuple, tab_repositories: tuple, repositories: tuple, contributors: tuple,
-                  start, end, humans: bool, timezone: str, _frames: tuple):
+def filtered_data(
+    version: tuple,
+    tab_repositories: tuple,
+    repositories: tuple,
+    contributors: tuple,
+    start,
+    end,
+    humans: bool,
+    timezone: str,
+    _frames: tuple,
+):
     """Reuse identical filter selections without hashing or mutating large source frames."""
     source_commits, source_files, source_loc = _frames
-    selected = filter_commits(source_commits, list(repositories), list(contributors) or None, start, end,
-                              humans, timezone)
+    selected = filter_commits(
+        source_commits, list(repositories), list(contributors) or None, start, end, humans, timezone
+    )
     return selected, matching_file_changes(source_files, selected), source_loc[source_loc.repo.isin(repositories)]
 
 
-filter_scope = (cache_version, tuple(TABS[active_tab]), tuple(selected_repos), tuple(selected_people),
-                dates[0], dates[1], human_only, TIMEZONE)
+filter_scope = (
+    cache_version,
+    tuple(TABS[active_tab]),
+    tuple(selected_repos),
+    tuple(selected_people),
+    dates[0],
+    dates[1],
+    human_only,
+    TIMEZONE,
+)
 filtered, filtered_files, filtered_loc = filtered_data(*filter_scope, (commits, file_changes, loc))
 color = repository_colors(available_repos)
 
@@ -591,8 +655,10 @@ def require_settings(feature: str, *keys: str) -> bool:
     missing = missing_settings(CONFIG, keys)
     if not missing:
         return True
-    st.info(f"{feature} is disabled by configuration. Edit `{CONFIG_PATH.name}` "
-            "(the active YAML settings file) and set these top-level keys:")
+    st.info(
+        f"{feature} is disabled by configuration. Edit `{CONFIG_PATH.name}` "
+        "(the active YAML settings file) and set these top-level keys:"
+    )
     st.code(settings_yaml(missing), language="yaml")
     if "github_enabled" in keys or "github_deep_enabled" in keys:
         st.caption("GitHub analytics also require an authenticated GitHub CLI. Run `make gh-login` if needed.")
@@ -602,21 +668,26 @@ def require_settings(feature: str, *keys: str) -> bool:
 
 def render_github(kind: str) -> None:
     """Render tab-scoped GitHub events with explicit coverage and GitHub-specific author selection."""
-    if not require_settings("GitHub " + ("pull request" if kind == "pulls" else "issue") + " metrics",
-                            "github_enabled"):
+    if not require_settings(
+        "GitHub " + ("pull request" if kind == "pulls" else "issue") + " metrics", "github_enabled"
+    ):
         return
     records, coverage = snapshot_data(metadata, selected_repos, kind, CONFIG["github_enabled"])
     available = sum(item["state"] == "available" for item in coverage)
     st.caption("Cached GitHub data from the latest analysis of each repository. Run `make analyze` to refresh.")
     st.dataframe(pd.DataFrame(coverage), hide_index=True, width="stretch")
     if not available:
-        st.info("GitHub collection is enabled but no repository data is available. Check the coverage reasons above; "
-                "run `make check-gh`, `make gh-login` if needed, then `make analyze`.")
+        st.info(
+            "GitHub collection is enabled but no repository data is available. Check the coverage reasons above; "
+            "run `make check-gh`, `make gh-login` if needed, then `make analyze`."
+        )
         return
     if available != len(coverage):
         st.warning(f"Partial coverage: {available}/{len(coverage)} repositories. Counts include available data only.")
-    st.caption("Date range filters event dates. Authors are the GitHub logins of creators, not closers or mergers. "
-               "The Git contributor filter is not applied.")
+    st.caption(
+        "Date range filters event dates. Authors are the GitHub logins of creators, not closers or mergers. "
+        "The Git contributor filter is not applied."
+    )
     authors = sorted(records.author.unique(), key=str.casefold)
     selected_authors = st.multiselect("GitHub authors", authors, key=filter_key(f"github_authors_{kind}"))
     events = filter_events(records, kind, TIMEZONE, *dates, authors=selected_authors or None, humans_only=human_only)
@@ -636,10 +707,18 @@ def render_github(kind: str) -> None:
         per_repo = events.groupby(["repo", "event"], as_index=False).size()
         chart(px.bar(per_repo, x="repo", y="size", color="event", barmode="group"), f"{page} by repository")
     st.dataframe(events.sort_values("date", ascending=False), hide_index=True, width="stretch")
-    st.download_button("Download filtered GitHub events CSV", events.to_csv(index=False),
-                       f"{download_slug}-{kind}-events.csv", "text/csv")
-    st.download_button("Download GitHub coverage CSV", pd.DataFrame(coverage).to_csv(index=False),
-                       f"{download_slug}-{kind}-coverage.csv", "text/csv")
+    st.download_button(
+        "Download filtered GitHub events CSV",
+        events.to_csv(index=False),
+        f"{download_slug}-{kind}-events.csv",
+        "text/csv",
+    )
+    st.download_button(
+        "Download GitHub coverage CSV",
+        pd.DataFrame(coverage).to_csv(index=False),
+        f"{download_slug}-{kind}-coverage.csv",
+        "text/csv",
+    )
     scoped_records = records[~records.is_bot.astype(bool)] if human_only else records
     if selected_authors:
         scoped_records = scoped_records[scoped_records.author.isin(selected_authors)]
@@ -658,20 +737,40 @@ if not selected_repos and page != "Project Comparison":
 
 
 if filtered.empty and page not in {
-    "Overview", "Pull Requests", "Issues", "Configuration / Data Sources", "Export Reports",
-    "Churn & Rework", "Project Comparison", "Code Ownership", "Metric Definitions",
-    "Collaboration", "CI / CD", "Code Quality", *DASHBOARDS
+    "Overview",
+    "Pull Requests",
+    "Issues",
+    "Configuration / Data Sources",
+    "Export Reports",
+    "Churn & Rework",
+    "Project Comparison",
+    "Code Ownership",
+    "Metric Definitions",
+    "Collaboration",
+    "CI / CD",
+    "Code Quality",
+    *DASHBOARDS,
 }:
     st.warning("No commits match the selected filters. Adjust filters or run `make analyze` to refresh.")
     st.stop()
 
 
 @st.cache_data(max_entries=24, show_spinner=False)
-def cached_comparison(version: tuple, tabs: dict, start, end, humans: bool, timezone: str,
-                      rework_enabled: bool, github_enabled: bool, _frames: tuple):
+def cached_comparison(
+    version: tuple,
+    tabs: dict,
+    start,
+    end,
+    humans: bool,
+    timezone: str,
+    rework_enabled: bool,
+    github_enabled: bool,
+    _frames: tuple,
+):
     """Reuse a cross-project comparison with explicit independent scope and observation generation."""
-    return compare_tabs(tabs, *_frames, start, end, humans, timezone, rework_enabled=rework_enabled,
-                        github_enabled=github_enabled)
+    return compare_tabs(
+        tabs, *_frames, start, end, humans, timezone, rework_enabled=rework_enabled, github_enabled=github_enabled
+    )
 
 
 @st.cache_data(max_entries=24, show_spinner=False)
@@ -793,12 +892,16 @@ elif page == "Churn & Rework":
     events, cohorts, coverage = provenance_data(metadata if rework_on else [], selected_repos)
     window = 21
     if rework_on:
-        st.caption("Default-ref first-parent tree changes (including merges), committer dates; ignores author/bot "
-                   "filters. Exact text matching is not semantic rework.")
+        st.caption(
+            "Default-ref first-parent tree changes (including merges), committer dates; ignores author/bot "
+            "filters. Exact text matching is not semantic rework."
+        )
         st.dataframe(coverage, hide_index=True)
         if not coverage.state.eq("available").all():
-            st.warning("Some line provenance is unavailable. Check coverage reasons and run `make analyze`; "
-                       "shallow or unsupported histories may need to be resolved first.")
+            st.warning(
+                "Some line provenance is unavailable. Check coverage reasons and run `make analyze`; "
+                "shallow or unsupported histories may need to be resolved first."
+            )
         window = st.selectbox("Rework window (days)", [7, 14, 21, 30, 90], index=2)
         recent = recent_rework(events, coverage, dates[0], dates[1], TIMEZONE, window)
         st.dataframe(recent, hide_index=True)
@@ -810,16 +913,19 @@ elif page == "Churn & Rework":
     st.subheader("Historical LoC and relative churn")
     if require_settings("Historical LoC and relative churn", "rework_enabled"):
         historical = historical_sizes(metadata, selected_repos, dates[0], dates[1], TIMEZONE)
-        st.caption("Historical first-parent text LoC and churn use the same provenance scope, "
-                   "not all-ref ordinary churn.")
+        st.caption(
+            "Historical first-parent text LoC and churn use the same provenance scope, not all-ref ordinary churn."
+        )
         st.dataframe(historical, hide_index=True)
         if not historical.state.eq("available").all():
             st.info("Historical coverage is incomplete. Check line provenance coverage above and refresh analysis.")
         st.download_button("Download historical LoC CSV", historical.to_csv(index=False), "historical_loc.csv")
     st.subheader("Code survival and cohort rework")
     if require_settings("Code survival and cohort rework", "rework_enabled"):
-        st.caption("Only introductions with a complete observation window before the selected end and cache snapshot. "
-                   "Each horizon can have a different eligible population.")
+        st.caption(
+            "Only introductions with a complete observation window before the selected end and cache snapshot. "
+            "Each horizon can have a different eligible population."
+        )
         survival = survival_table(events, cohorts, coverage, dates[0], dates[1], TIMEZONE, HORIZONS)
         st.dataframe(survival, hide_index=True)
         if survival.survival_pct.notna().any():
@@ -852,43 +958,58 @@ elif page == "Churn & Rework":
     st.subheader("Churn by commit type")
     classified = churn_by_type(filtered)
     if not classified.empty:
-        chart(px.bar(classified, x="commit_type", y=["additions", "deletions"], barmode="group"),
-              "Churn by Conventional Commit type")
+        chart(
+            px.bar(classified, x="commit_type", y=["additions", "deletions"], barmode="group"),
+            "Churn by Conventional Commit type",
+        )
     st.dataframe(classified, hide_index=True)
     st.download_button("Download commit-type churn CSV", classified.to_csv(index=False), "churn_by_type.csv")
     st.caption("Commit subjects are author-supplied labels, not verified classifications of engineering work.")
     st.subheader("Pull request and issue correlations")
-    deep_on = require_settings("PR details, reviews, bug-labelled issues and releases",
-                               "github_enabled", "github_deep_enabled")
-    correlation_on = require_settings("PR size versus line rework", "github_enabled", "github_deep_enabled",
-                                      "rework_enabled")
+    deep_on = require_settings(
+        "PR details, reviews, bug-labelled issues and releases", "github_enabled", "github_deep_enabled"
+    )
+    correlation_on = require_settings(
+        "PR size versus line rework", "github_enabled", "github_deep_enabled", "rework_enabled"
+    )
     if deep_on:
-        st.caption("Optional GitHub enrichment; repository/date scope only. Exact merge SHA joins; correlation is not "
-                   "causation. Review events are not revision rounds.")
+        st.caption(
+            "Optional GitHub enrichment; repository/date scope only. Exact merge SHA joins; correlation is not "
+            "causation. Review events are not revision rounds."
+        )
         prs, deep_coverage, bugs, releases = pr_correlations(
-            metadata, selected_repos, events, cohorts, coverage, commits, dates[0], dates[1], TIMEZONE, window)
+            metadata, selected_repos, events, cohorts, coverage, commits, dates[0], dates[1], TIMEZONE, window
+        )
         st.dataframe(deep_coverage, hide_index=True)
         if not deep_coverage.state.eq("available").all():
-            st.warning("GitHub enrichment coverage is incomplete. Check GitHub CLI authentication, repository access "
-                       "and API limits, then run `make analyze`.")
+            st.warning(
+                "GitHub enrichment coverage is incomplete. Check GitHub CLI authentication, repository access "
+                "and API limits, then run `make analyze`."
+            )
         if correlation_on:
             correlations = [{"scope": "Selected repositories", **spearman_size_rework(prs)}]
             correlations.extend({"scope": repo, **spearman_size_rework(group)} for repo, group in prs.groupby("repo"))
             st.dataframe(pd.DataFrame(correlations), hide_index=True)
             if not prs.dropna(subset=["pr_churn", "rework_pct"]).empty:
-                chart(px.scatter(prs, x="pr_churn", y="rework_pct", color="repo", hover_data=["number"]),
-                      "PR size versus mature-cohort rework")
+                chart(
+                    px.scatter(prs, x="pr_churn", y="rework_pct", color="repo", hover_data=["number"]),
+                    "PR size versus mature-cohort rework",
+                )
             else:
-                st.info("No matched mature PR cohorts. Check provenance coverage, exact merge SHAs "
-                        "and follow-up dates.")
+                st.info(
+                    "No matched mature PR cohorts. Check provenance coverage, exact merge SHAs and follow-up dates."
+                )
             st.download_button("Download PR correlation CSV", prs.to_csv(index=False), "pr_correlation.csv")
         visible_prs = prs if correlation_on else prs.drop(columns=["introduced_lines", "rework_pct"])
         st.dataframe(visible_prs, hide_index=True)
         st.dataframe(bugs, hide_index=True)
         st.dataframe(releases, hide_index=True)
-        for label, frame in [("PR details", visible_prs),
-                             ("GitHub enrichment coverage", deep_coverage), ("Bug-labelled issues", bugs),
-                             ("Post-release fix commits", releases)]:
+        for label, frame in [
+            ("PR details", visible_prs),
+            ("GitHub enrichment coverage", deep_coverage),
+            ("Bug-labelled issues", bugs),
+            ("Post-release fix commits", releases),
+        ]:
             st.download_button("Download " + label + " CSV", frame.to_csv(index=False), label.lower() + ".csv")
 elif page == "Code Evolution":
     st.title("Code evolution and churn")
@@ -1074,30 +1195,66 @@ elif page == "Project Comparison":
     humans = st.checkbox("Exclude bots in all projects", value=True, key="comparison_humans")
     if len(common) != 2 or not chosen:
         st.stop()
-    compared = cached_comparison(cache_version, {name: TABS[name] for name in chosen}, common[0], common[1],
-                                 humans, TIMEZONE, CONFIG["rework_enabled"], CONFIG["github_enabled"],
-                                 (all_commits, all_loc, all_metadata))
+    compared = cached_comparison(
+        cache_version,
+        {name: TABS[name] for name in chosen},
+        common[0],
+        common[1],
+        humans,
+        TIMEZONE,
+        CONFIG["rework_enabled"],
+        CONFIG["github_enabled"],
+        (all_commits, all_loc, all_metadata),
+    )
     st.dataframe(compared, hide_index=True)
-    for flag, column, label in [("rework_enabled", "provenance_covered", "Line provenance"),
-                                ("github_enabled", "issues_covered", "GitHub issues"),
-                                ("github_enabled", "pulls_covered", "GitHub pull requests")]:
+    for flag, column, label in [
+        ("rework_enabled", "provenance_covered", "Line provenance"),
+        ("github_enabled", "issues_covered", "GitHub issues"),
+        ("github_enabled", "pulls_covered", "GitHub pull requests"),
+    ]:
         if CONFIG[flag] and (column not in compared or not compared[column].eq(compared.repositories).all()):
-            st.info(f"{label} coverage is incomplete for some projects. Check Configuration / Data Sources "
-                    "and run `make analyze` after resolving collection issues.")
-    st.caption("21-day rework/survival use first-parent history and ignore the bot policy; "
-               "GitHub uses original author.")
-    options = [key for key in ["churn_per_kloc", "churn_per_day", "churn", "hhi", "largest_share_pct",
-                               "unique_commits", "contributors", "recent_rework_pct", "cohort_survival_pct",
-                               "issues_opened", "issues_closed", "pulls_opened", "pulls_merged", "pulls_closed"]
-               if key in compared and compared[key].notna().any()]
+            st.info(
+                f"{label} coverage is incomplete for some projects. Check Configuration / Data Sources "
+                "and run `make analyze` after resolving collection issues."
+            )
+    st.caption(
+        "21-day rework/survival use first-parent history and ignore the bot policy; GitHub uses original author."
+    )
+    options = [
+        key
+        for key in [
+            "churn_per_kloc",
+            "churn_per_day",
+            "churn",
+            "hhi",
+            "largest_share_pct",
+            "unique_commits",
+            "contributors",
+            "recent_rework_pct",
+            "cohort_survival_pct",
+            "issues_opened",
+            "issues_closed",
+            "pulls_opened",
+            "pulls_merged",
+            "pulls_closed",
+        ]
+        if key in compared and compared[key].notna().any()
+    ]
     if options:
         metric = st.selectbox("Comparison metric", options)
         chart(px.bar(compared, x="tab", y=metric), "Project comparison — " + metric)
     st.download_button("Download project comparison CSV", compared.to_csv(index=False), "project_comparison.csv")
     st.subheader("Cross-project contributor overlap")
     st.caption("Exact normalized Git contributor identities; Jaccard = shared / union. Incomplete histories are null.")
-    overlap = cached_project_overlap(cache_version, {name: TABS[name] for name in chosen}, common[0], common[1],
-                                     humans, TIMEZONE, (all_commits, all_metadata))
+    overlap = cached_project_overlap(
+        cache_version,
+        {name: TABS[name] for name in chosen},
+        common[0],
+        common[1],
+        humans,
+        TIMEZONE,
+        (all_commits, all_metadata),
+    )
     st.dataframe(overlap, hide_index=True)
     st.download_button("Download contributor overlap CSV", overlap.to_csv(index=False), "project_overlap.csv")
 elif page == "Repository Comparison":
@@ -1154,8 +1311,9 @@ elif page == "Collaboration":
     st.title("Collaboration")
     matrix = pd.crosstab(filtered_files.contributor, filtered_files.directory)
     if not matrix.empty:
-        chart(px.imshow(matrix, aspect="auto", color_continuous_scale="Viridis"),
-              "Contributor versus directory activity")
+        chart(
+            px.imshow(matrix, aspect="auto", color_continuous_scale="Viridis"), "Contributor versus directory activity"
+        )
     st.caption("Shared files and review interactions describe collaboration, not productivity.")
 elif page == "Historical Trends":
     st.title("Historical trends")
@@ -1186,8 +1344,12 @@ elif page == "Metric Definitions":
     st.title("Metric definitions and coverage")
     st.dataframe(definitions(), hide_index=True, width="stretch")
     st.caption("Coverage describes collected data, not developer performance. Review source coverage below.")
-    st.dataframe(history_coverage(MetricContext(filtered, filtered_files, filtered_loc, metadata,
-                                                selected_repos, CONFIG, *dates)), hide_index=True)
+    st.dataframe(
+        history_coverage(
+            MetricContext(filtered, filtered_files, filtered_loc, metadata, selected_repos, CONFIG, *dates)
+        ),
+        hide_index=True,
+    )
     st.dataframe(pd.DataFrame(feature_status(CONFIG)), hide_index=True)
 elif page == "Export Reports":
     st.title("Export reports")
@@ -1231,8 +1393,9 @@ else:
     st.json(
         {
             "repositories": public_metadata(metadata),
-            "github": {kind: snapshot_data(metadata, selected_repos, kind, CONFIG["github_enabled"])[1]
-                       for kind in KINDS},
+            "github": {
+                kind: snapshot_data(metadata, selected_repos, kind, CONFIG["github_enabled"])[1] for kind in KINDS
+            },
             "scope": f"Git scope {CONFIG['history_scope']}, unique SHAs, ordinary-commit numstat churn; "
             "current LoC from Git-tracked files.",
         }
@@ -1248,8 +1411,18 @@ def cached_research(key: str, scope: tuple, _ctx: MetricContext):
 
 def render_research_metrics() -> None:
     """Render shared research tables at the associated dashboard location."""
-    ctx = MetricContext(filtered, filtered_files, filtered_loc, metadata, selected_repos, CONFIG,
-                        dates[0], dates[1], human_only, history=commits)
+    ctx = MetricContext(
+        filtered,
+        filtered_files,
+        filtered_loc,
+        metadata,
+        selected_repos,
+        CONFIG,
+        dates[0],
+        dates[1],
+        human_only,
+        history=commits,
+    )
     dashboard = DASHBOARDS.get(page)
     if dashboard:
         st.title(page)
@@ -1273,28 +1446,40 @@ def render_research_metrics() -> None:
             continue
         if spec.key == "review_network":
             top = table.nlargest(50, "reviewed_prs")
-            chart(px.bar(top, x="reviewed_prs", y="reviewer", color="pr_author", facet_col="repo",
-                         orientation="h"), spec.title)
+            chart(
+                px.bar(top, x="reviewed_prs", y="reviewer", color="pr_author", facet_col="repo", orientation="h"),
+                spec.title,
+            )
         elif spec.key == "shared_file_collaboration":
             top = table.nlargest(50, "shared_files")
-            chart(px.bar(top, x="shared_files", y="contributor_a", color="contributor_b", facet_col="repo",
-                         orientation="h"), spec.title)
+            chart(
+                px.bar(
+                    top, x="shared_files", y="contributor_a", color="contributor_b", facet_col="repo", orientation="h"
+                ),
+                spec.title,
+            )
         special_figure = research_figure(spec.key, table)
         if special_figure is not None:
             chart(special_figure, spec.title)
         elif spec.chart and all(col in table for col in spec.chart):
             x, y = spec.chart
             if spec.key == "kaplan_meier":
-                chart(px.line(table, x=x, y=y, color="repo", line_shape="hv", hover_data=["at_risk", "removed",
-                                                                                      "censored"]), spec.title)
+                chart(
+                    px.line(
+                        table, x=x, y=y, color="repo", line_shape="hv", hover_data=["at_risk", "removed", "censored"]
+                    ),
+                    spec.title,
+                )
             elif spec.key == "churn_anomalies":
-                chart(px.line(table, x=x, y=y, color="repo", markers=True, hover_data=["robust_z", "anomaly"]),
-                      spec.title)
+                chart(
+                    px.line(table, x=x, y=y, color="repo", markers=True, hover_data=["robust_z", "anomaly"]), spec.title
+                )
             else:
                 chart(px.bar(table.head(50), x=x, y=y, color="repo" if "repo" in table else None), spec.title)
         st.dataframe(table, hide_index=True, width="stretch")
-        st.download_button(f"Download {spec.title} CSV", table.to_csv(index=False), f"{spec.key}.csv",
-                           key=f"research-{spec.key}")
+        st.download_button(
+            f"Download {spec.title} CSV", table.to_csv(index=False), f"{spec.key}.csv", key=f"research-{spec.key}"
+        )
 
 
 render_research_metrics()

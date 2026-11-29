@@ -1,4 +1,5 @@
 """Classification and scope regression tests."""
+
 from contribution_analytics.file_classification import classify_path
 from contribution_analytics.git import excluded
 

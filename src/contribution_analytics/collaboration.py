@@ -1,4 +1,5 @@
 """Repository-local collaboration edges, not individual performance scores."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -16,8 +17,10 @@ def shared_files(ctx) -> pd.DataFrame:
         edges = Counter()
         for _, changes in group.groupby("path"):
             edges.update(combinations(sorted(set(changes.contributor.dropna())), 2))
-        rows.extend({"repo": repo, "contributor_a": a, "contributor_b": b, "shared_files": n}
-                    for (a, b), n in edges.most_common())
+        rows.extend(
+            {"repo": repo, "contributor_a": a, "contributor_b": b, "shared_files": n}
+            for (a, b), n in edges.most_common()
+        )
     return pd.DataFrame(rows)
 
 
@@ -40,8 +43,11 @@ def review_network(ctx) -> pd.DataFrame:
             author = authors.get(pr["number"])
             if not author or (ctx.humans_only and author["is_bot"]):
                 continue
-            edges.update((reviewer, author["author"]) for reviewer in set(pr["reviewer_logins"])
-                         if reviewer != author["author"])
-        rows.extend({"repo": item["name"], "reviewer": reviewer, "pr_author": author, "reviewed_prs": count}
-                    for (reviewer, author), count in edges.most_common())
+            edges.update(
+                (reviewer, author["author"]) for reviewer in set(pr["reviewer_logins"]) if reviewer != author["author"]
+            )
+        rows.extend(
+            {"repo": item["name"], "reviewer": reviewer, "pr_author": author, "reviewed_prs": count}
+            for (reviewer, author), count in edges.most_common()
+        )
     return pd.DataFrame(rows)

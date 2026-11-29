@@ -1,4 +1,5 @@
 """Concentration of observed distinct PR-reviewer assignments."""
+
 import pandas as pd
 
 from contribution_analytics.collaboration import review_network

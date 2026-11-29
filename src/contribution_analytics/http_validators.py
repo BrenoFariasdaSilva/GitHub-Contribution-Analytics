@@ -1,4 +1,5 @@
 """Persist only metric-relevant REST response fields and their HTTP validators."""
+
 from __future__ import annotations
 
 import re
@@ -28,8 +29,9 @@ def project_row(row: dict, kind: str) -> dict:
             result["user"] = select(row["user"], ("login", "type")) if row["user"] is not None else None
         if "labels" in row:
             labels = row["labels"]
-            if isinstance(labels, list) and all(isinstance(label, dict) and isinstance(label.get("name"), str)
-                                                for label in labels):
+            if isinstance(labels, list) and all(
+                isinstance(label, dict) and isinstance(label.get("name"), str) for label in labels
+            ):
                 result["labels"] = [{"name": "bug"} for label in labels if label["name"].casefold() == "bug"]
         return result
     if kind == "reviews":
@@ -51,7 +53,9 @@ def projection(url: str, payload):
     path = urlsplit(url).path
     match = re.fullmatch(
         r"/(?:repos/[^/]+/[^/]+|repositories/\d+)/(issues|pulls|releases|pulls/\d+|"
-        r"pulls/\d+/reviews|actions/runs(?:/\d+)?)", path)
+        r"pulls/\d+/reviews|actions/runs(?:/\d+)?)",
+        path,
+    )
     if not match:
         return None
     suffix = match[1]

@@ -1,4 +1,5 @@
 """Small positive-only setup verification stamps, independent of Python package dependencies."""
+
 from __future__ import annotations
 
 import hashlib
@@ -54,10 +55,18 @@ def mark(path: Path, signature: str | None) -> None:
 def environment_signature(requirements: Path) -> str | None:
     """Detect installed metadata, interpreter or requirement changes before reusing pip check."""
     try:
-        installed = sorted((dist.metadata["Name"], dist.version, sorted(dist.requires or []))
-                           for dist in distributions())
-        return digest([str(Path(sys.executable).resolve()), sys.prefix, sys.version,
-                       requirements.read_text(encoding="utf-8"), installed])
+        installed = sorted(
+            (dist.metadata["Name"], dist.version, sorted(dist.requires or [])) for dist in distributions()
+        )
+        return digest(
+            [
+                str(Path(sys.executable).resolve()),
+                sys.prefix,
+                sys.version,
+                requirements.read_text(encoding="utf-8"),
+                installed,
+            ]
+        )
     except (OSError, ValueError, TypeError, KeyError):
         return None
 
@@ -70,11 +79,14 @@ def browser_signature() -> str | None:
     else:
         names = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge")
         candidates = [Path(found) for name in names if (found := shutil.which(name))]
-        candidates.extend(Path(name) for name in (
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/Applications/Chromium.app/Contents/MacOS/Chromium",
-            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        ))
+        candidates.extend(
+            Path(name)
+            for name in (
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            )
+        )
         for variable in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
             if os.environ.get(variable):
                 candidates.append(Path(os.environ[variable]) / "Google" / "Chrome" / "Application" / "chrome.exe")

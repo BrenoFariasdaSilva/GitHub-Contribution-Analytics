@@ -1,4 +1,5 @@
 """Verify atomic publication and failure preservation for cached dashboard startup."""
+
 import json
 
 import pytest
@@ -14,8 +15,10 @@ def test_snapshot_publication_and_failure(tmp_path):
     with new_snapshot(root) as folder:
         for name in FILES:
             (folder / name).write_text("old", encoding="utf-8")
-        (folder / "metadata.json").write_text(json.dumps([{"name": "r", "source_signature":
-            source_signature(config["repositories"]["r"], config)}]), encoding="utf-8")
+        (folder / "metadata.json").write_text(
+            json.dumps([{"name": "r", "source_signature": source_signature(config["repositories"]["r"], config)}]),
+            encoding="utf-8",
+        )
     old = snapshot_path(root)
     assert compatible_snapshot(tmp_path, config)
     authenticated = {**config, "github_enabled": True}
@@ -23,8 +26,13 @@ def test_snapshot_publication_and_failure(tmp_path):
     with new_snapshot(root) as folder:
         for name in FILES:
             (folder / name).write_text("old", encoding="utf-8")
-        metadata = [{"name": "r", "github_auth_scope": "current", "source_signature":
-                     source_signature(authenticated["repositories"]["r"], authenticated)}]
+        metadata = [
+            {
+                "name": "r",
+                "github_auth_scope": "current",
+                "source_signature": source_signature(authenticated["repositories"]["r"], authenticated),
+            }
+        ]
         (folder / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
     assert compatible_snapshot(tmp_path, authenticated, "current")
     assert not compatible_snapshot(tmp_path, authenticated, "other")

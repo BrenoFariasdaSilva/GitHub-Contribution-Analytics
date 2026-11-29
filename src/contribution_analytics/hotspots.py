@@ -1,4 +1,5 @@
 """Repository-qualified file and directory churn hotspots."""
+
 import pandas as pd
 
 
@@ -11,7 +12,11 @@ def hotspots(files: pd.DataFrame, level: str = "path") -> pd.DataFrame:
         return pd.DataFrame(columns=columns)
     data = files[~files.is_merge.astype(bool) & ~files.is_binary.astype(bool)]
     grouped = data.groupby(["repo", level], as_index=False).agg(
-        commits=("sha", "nunique"), contributors=("contributor", "nunique"),
-        additions=("additions", "sum"), deletions=("deletions", "sum"))
-    return grouped.assign(churn=grouped.additions + grouped.deletions,
-                          net_growth=grouped.additions - grouped.deletions).sort_values("churn", ascending=False)
+        commits=("sha", "nunique"),
+        contributors=("contributor", "nunique"),
+        additions=("additions", "sum"),
+        deletions=("deletions", "sum"),
+    )
+    return grouped.assign(
+        churn=grouped.additions + grouped.deletions, net_growth=grouped.additions - grouped.deletions
+    ).sort_values("churn", ascending=False)

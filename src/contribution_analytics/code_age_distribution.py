@@ -1,12 +1,12 @@
 """Age distribution of surviving lines from existing first-parent provenance."""
+
 from collections import Counter
 
 import pandas as pd
 
 from contribution_analytics.rework import epoch_bounds
 
-BUCKETS = ((7, "0–6 days"), (30, "7–29 days"), (90, "30–89 days"), (365, "90–364 days"),
-           (float("inf"), "365+ days"))
+BUCKETS = ((7, "0–6 days"), (30, "7–29 days"), (90, "30–89 days"), (365, "90–364 days"), (float("inf"), "365+ days"))
 
 
 def code_age_distribution(ctx) -> pd.DataFrame:
@@ -34,8 +34,14 @@ def code_age_distribution(ctx) -> pd.DataFrame:
             counts[bucket] += remaining
         total = sum(counts.values())
         if total:
-            rows.extend({"repo": item["name"], "as_of": pd.Timestamp(cutoff, unit="s", tz="UTC").isoformat(),
-                         "age_bucket": label, "surviving_lines": counts[label],
-                         "share_pct": 100 * counts[label] / total}
-                        for _, label in BUCKETS)
+            rows.extend(
+                {
+                    "repo": item["name"],
+                    "as_of": pd.Timestamp(cutoff, unit="s", tz="UTC").isoformat(),
+                    "age_bucket": label,
+                    "surviving_lines": counts[label],
+                    "share_pct": 100 * counts[label] / total,
+                }
+                for _, label in BUCKETS
+            )
     return pd.DataFrame(rows)

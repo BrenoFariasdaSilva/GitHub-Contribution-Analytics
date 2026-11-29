@@ -1,4 +1,5 @@
 """Verify local performance history, shared run IDs and once-only page timing."""
+
 from contribution_analytics.performance import PerformanceRun, recent_performance
 
 

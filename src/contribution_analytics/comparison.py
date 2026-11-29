@@ -1,4 +1,5 @@
 """Compare configured repository groups with a shared date range and bot policy."""
+
 from datetime import date
 
 import pandas as pd
@@ -10,18 +11,34 @@ from contribution_analytics.rework import provenance_data, recent_rework
 from contribution_analytics.survival import survival_table
 
 
-def compare_tabs(tabs: dict, commits: pd.DataFrame, loc: pd.DataFrame, metadata: list,
-                 start: date, end: date, humans: bool, tz: str, *, rework_enabled: bool = False,
-                 github_enabled: bool = False, window: int = 21) -> pd.DataFrame:
+def compare_tabs(
+    tabs: dict,
+    commits: pd.DataFrame,
+    loc: pd.DataFrame,
+    metadata: list,
+    start: date,
+    end: date,
+    humans: bool,
+    tz: str,
+    *,
+    rework_enabled: bool = False,
+    github_enabled: bool = False,
+    window: int = 21,
+) -> pd.DataFrame:
     """Return comparable tab metrics and coverage, excluding incomplete groups from numeric comparisons."""
     available = {item["name"] for item in metadata if item.get("churn_schema") == 2}
     rows = []
     for tab, names in tabs.items():
         covered = len(set(names) & available)
-        row = {"tab": tab, "repositories": len(names), "covered": covered,
-               "shallow_repositories": sum(bool(item.get("is_shallow")) for item in metadata if item["name"] in names),
-               "stale_repositories": sum(str(item.get("cache_status", "")).startswith("stale")
-                                         for item in metadata if item["name"] in names)}
+        row = {
+            "tab": tab,
+            "repositories": len(names),
+            "covered": covered,
+            "shallow_repositories": sum(bool(item.get("is_shallow")) for item in metadata if item["name"] in names),
+            "stale_repositories": sum(
+                str(item.get("cache_status", "")).startswith("stale") for item in metadata if item["name"] in names
+            ),
+        }
         if covered != len(names):
             rows.append(row)
             continue
@@ -46,7 +63,7 @@ def compare_tabs(tabs: dict, commits: pd.DataFrame, loc: pd.DataFrame, metadata:
             row[f"{kind}_covered"] = sum(item["state"] == "available" for item in source_coverage)
             if row[f"{kind}_covered"] == len(names):
                 lifecycle = filter_events(records, kind, tz, start, end, humans_only=humans)
-                for event in (["Opened", "Closed", "Merged"] if kind == "pulls" else ["Opened", "Closed"]):
+                for event in ["Opened", "Closed", "Merged"] if kind == "pulls" else ["Opened", "Closed"]:
                     row[f"{kind}_{event.lower()}"] = int(lifecycle.event.eq(event).sum())
         rows.append(row)
     return pd.DataFrame(rows)

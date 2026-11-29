@@ -1,4 +1,5 @@
 """Synthetic committed attribution tests."""
+
 import subprocess
 
 from contribution_analytics.ownership import collect_ownership
@@ -8,8 +9,7 @@ def test_committed_ownership(tmp_path):
     """Uncommitted changes are not attributed and repeated collection reuses the snapshot."""
     repo = tmp_path / "repo"
     repo.mkdir()
-    for args in [("init", "-b", "main"), ("config", "user.name", "Ada"),
-                 ("config", "user.email", "ada@example.test")]:
+    for args in [("init", "-b", "main"), ("config", "user.name", "Ada"), ("config", "user.email", "ada@example.test")]:
         subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
     path = repo / "source.py"
     path.write_text("x = 1\n", encoding="utf-8")

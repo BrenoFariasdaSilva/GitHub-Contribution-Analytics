@@ -1,4 +1,5 @@
 """Kaplan–Meier estimator tests with tied censoring."""
+
 from collections import Counter
 
 from contribution_analytics.kaplan_meier import estimate

@@ -1,4 +1,5 @@
 """Verify versioned SQLite namespaces and migration of compatible PR records."""
+
 from datetime import datetime, timezone
 
 from contribution_analytics.pr_cache import PullCache
@@ -25,8 +26,13 @@ def test_pr_migration(tmp_path):
     db = tmp_path / "cache.sqlite3"
     now = datetime.now(timezone.utc)
     pr = {"id": 2, "number": 1, "created_at": "a", "merged_at": "b", "updated_at": "c"}
-    row = {"additions": 2, "deletions": 1, "review_state": "available", "reviewer_logins": [],
-           "detail_collected_at": now.isoformat()}
+    row = {
+        "additions": 2,
+        "deletions": 1,
+        "review_state": "available",
+        "reviewer_logins": [],
+        "detail_collected_at": now.isoformat(),
+    }
     cache = PullCache(path, "org/repo", "auth", 24)
     cache.put(pr, row)
     assert cache.save()

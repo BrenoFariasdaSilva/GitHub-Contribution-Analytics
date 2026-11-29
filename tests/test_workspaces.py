@@ -25,10 +25,18 @@ from contribution_analytics.workspaces import (
 def tab_config(tmp_path: Path) -> Path:
     """Create two tab groups with a deliberately colliding display slug."""
     path = tmp_path / "settings.yaml"
-    path.write_text(yaml.safe_dump({"tabs": {
-        "Group A": {"repositories": {"front": {"path": "/front"}, "back": {"path": "/back"}}},
-        "Group-A": {"repositories": {"other": {"path": "/other"}}},
-    }}, sort_keys=False), encoding="utf-8")
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "tabs": {
+                    "Group A": {"repositories": {"front": {"path": "/front"}, "back": {"path": "/back"}}},
+                    "Group-A": {"repositories": {"other": {"path": "/other"}}},
+                }
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
     return path
 
 
@@ -71,16 +79,18 @@ def test_tabs_sort_case_insensitively_without_changing_names_or_members(tmp_path
     assert resolve_tab(tabs, "ALPHA") == "ALPHA"
 
 
-@pytest.mark.parametrize("invalid", [
-    {"tabs": {}},
-    {"tabs": []},
-    {"tabs": {"": {"repositories": {"x": {"path": "/x"}}}}},
-    {"tabs": {"A": {"repositories": {}}}},
-    {"tabs": {"A": {"repositories": {"x": {"path": "/x"}}}}, "repositories": {}},
-    {"tabs": {"A": {"repositories": {"x": {"path": "/x"}}},
-              "B": {"repositories": {"x": {"path": "/y"}}}}},
-    {"tabs": {"A": {"repositories": {"x": {"url": "ext::bad"}}}}},
-])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"tabs": {}},
+        {"tabs": []},
+        {"tabs": {"": {"repositories": {"x": {"path": "/x"}}}}},
+        {"tabs": {"A": {"repositories": {}}}},
+        {"tabs": {"A": {"repositories": {"x": {"path": "/x"}}}}, "repositories": {}},
+        {"tabs": {"A": {"repositories": {"x": {"path": "/x"}}}, "B": {"repositories": {"x": {"path": "/y"}}}}},
+        {"tabs": {"A": {"repositories": {"x": {"url": "ext::bad"}}}}},
+    ],
+)
 def test_invalid_tab_definitions_rejected(tmp_path: Path, invalid: dict) -> None:
     """Ambiguous, empty and unsafe tab definitions fail validation."""
     path = tmp_path / "settings.yaml"
@@ -92,10 +102,24 @@ def test_invalid_tab_definitions_rejected(tmp_path: Path, invalid: dict) -> None
 def test_switch_tab_resets_only_scope_and_handles_deselection() -> None:
     """Selecting a new tab resets incompatible filters without losing the current section."""
     tabs = {"A": ["a"], "B": ["b"]}
-    state = {"tab_selector": "B", "repository_filter": ["a"], "contributor_filter": ["Alice"],
-             "human_filter": False, "date_range_filter": (1, 2), "page_selector": "Data Explorer"}
-    params = {"tab": "A", "repo": ["a"], "repos": "selected", "contributor": ["Alice"],
-              "humans": "0", "start": "2024-01-01", "end": "2024-02-01", "page": "Data Explorer"}
+    state = {
+        "tab_selector": "B",
+        "repository_filter": ["a"],
+        "contributor_filter": ["Alice"],
+        "human_filter": False,
+        "date_range_filter": (1, 2),
+        "page_selector": "Data Explorer",
+    }
+    params = {
+        "tab": "A",
+        "repo": ["a"],
+        "repos": "selected",
+        "contributor": ["Alice"],
+        "humans": "0",
+        "start": "2024-01-01",
+        "end": "2024-02-01",
+        "page": "Data Explorer",
+    }
     switch_tab(tabs, state, params)
     assert state["tab_selector"] == "B" and state["page_selector"] == "Data Explorer"
     assert state["tab_generation"] == 1
@@ -111,12 +135,17 @@ def test_switch_tab_resets_only_scope_and_handles_deselection() -> None:
 def cached_frames():
     """Build three repository histories with shared SHAs and distinct contributors/LoC."""
     names = ["front", "back", "other", "removed"]
-    commits = pd.DataFrame({
-        "repo": names, "sha": ["shared", "second", "shared", "old"],
-        "contributor": ["Alice", "Bob", "Carol", "Removed"],
-        "author_date": pd.to_datetime(["2025-01-01", "2025-01-02", "2026-02-01", "2020-01-01"], utc=True),
-        "is_merge": False, "additions": [1, 2, 30, 40], "deletions": 0,
-    })
+    commits = pd.DataFrame(
+        {
+            "repo": names,
+            "sha": ["shared", "second", "shared", "old"],
+            "contributor": ["Alice", "Bob", "Carol", "Removed"],
+            "author_date": pd.to_datetime(["2025-01-01", "2025-01-02", "2026-02-01", "2020-01-01"], utc=True),
+            "is_merge": False,
+            "additions": [1, 2, 30, 40],
+            "deletions": 0,
+        }
+    )
     files = commits[["repo", "sha"]].assign(path=["a.py", "b.py", "c.py", "d.py"])
     loc = files[["repo", "path"]].assign(physical_loc=[10, 20, 300, 400], language="Python")
     metadata = [{"name": name, "path": f"/private/{name}"} for name in names]
@@ -177,10 +206,17 @@ def test_cli_analyzes_all_tabs_and_retains_partial_cache(tmp_path, monkeypatch) 
     first = create_repo("first", "First Person", "one\n")
     second = create_repo("second", "Second Person", "one\ntwo\n")
     path = tmp_path / "settings.yaml"
-    path.write_text(yaml.safe_dump({"tabs": {
-        "First": {"repositories": {"first": {"path": str(first)}}},
-        "Second": {"repositories": {"second": {"path": str(second)}}},
-    }}), encoding="utf-8")
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "tabs": {
+                    "First": {"repositories": {"first": {"path": str(first)}}},
+                    "Second": {"repositories": {"second": {"path": str(second)}}},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     monkeypatch.setattr(main, "ROOT", tmp_path)
     args = argparse.Namespace(config=str(path), repo="all", display_name="Analytics")
     main.analyze(args)
@@ -204,13 +240,26 @@ def test_empty_file_and_loc_cache_retains_columns(tmp_path, monkeypatch) -> None
 
     repo = tmp_path / "empty-files"
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run([
-        "git", "-C", str(repo), "-c", "user.name=Tester", "-c", "user.email=test@example.invalid",
-        "commit", "--allow-empty", "-qm", "empty commit",
-    ], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Tester",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "empty commit",
+        ],
+        check=True,
+    )
     path = tmp_path / "settings.yaml"
-    path.write_text(yaml.safe_dump({"tabs": {"Empty": {"repositories": {"empty": {"path": str(repo)}}}}}),
-                    encoding="utf-8")
+    path.write_text(
+        yaml.safe_dump({"tabs": {"Empty": {"repositories": {"empty": {"path": str(repo)}}}}}), encoding="utf-8"
+    )
     monkeypatch.setattr(main, "ROOT", tmp_path)
     args = argparse.Namespace(config=str(path), repo="all", display_name="Analytics")
     main.analyze(args)

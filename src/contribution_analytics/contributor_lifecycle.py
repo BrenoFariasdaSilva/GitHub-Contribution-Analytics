@@ -1,4 +1,5 @@
 """First-observed contributor cohorts, with explicit follow-up eligibility."""
+
 import pandas as pd
 
 
@@ -18,13 +19,15 @@ def contributor_lifecycle(ctx) -> pd.DataFrame:
     first = data.groupby(["repo", "contributor"]).day.transform("min")
     age = (data.day - first).dt.days
     data = data.assign(first=first, returned=age.between(1, 30))
-    cohorts = data.groupby(["repo", "contributor"], as_index=False).agg(first=("first", "min"),
-                                                                        returned=("returned", "max"))
+    cohorts = data.groupby(["repo", "contributor"], as_index=False).agg(
+        first=("first", "min"), returned=("returned", "max")
+    )
     cohorts = cohorts[cohorts["first"].between(pd.Timestamp(ctx.start), cutoff)].copy()
     cohorts["month"] = cohorts["first"].dt.strftime("%Y-%m")
     cohorts["eligible"] = cohorts["first"] + pd.Timedelta(days=30) <= cutoff
     cohorts["retained"] = cohorts.eligible & cohorts.returned
     result = cohorts.groupby(["repo", "month"], as_index=False).agg(
-        onboarded=("contributor", "size"), eligible_30d=("eligible", "sum"), retained_30d=("retained", "sum"))
+        onboarded=("contributor", "size"), eligible_30d=("eligible", "sum"), retained_30d=("retained", "sum")
+    )
     result["retention_30d_pct"] = 100 * result.retained_30d / result.eligible_30d.where(result.eligible_30d > 0)
     return result

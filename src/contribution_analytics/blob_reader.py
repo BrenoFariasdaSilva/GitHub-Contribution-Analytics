@@ -1,4 +1,5 @@
 """Read committed Git blobs through one reusable, read-only subprocess."""
+
 from __future__ import annotations
 
 import os
@@ -41,7 +42,9 @@ class BlobReader:
         if self.process is None:
             self.process = subprocess.Popen(
                 ["git", "-C", str(self.repo), "cat-file", "--batch"],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
             )
         process = self.process
         assert process.stdin is not None and process.stdout is not None
@@ -93,8 +96,11 @@ def shareable_blobs(repo: Path) -> bool:
     if "GIT_REPLACE_REF_BASE" in os.environ:
         return False
     try:
-        result = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname)", "refs/replace"],
-                                capture_output=True, check=True)
+        result = subprocess.run(
+            ["git", "-C", str(repo), "for-each-ref", "--format=%(refname)", "refs/replace"],
+            capture_output=True,
+            check=True,
+        )
         return not result.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return False

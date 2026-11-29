@@ -1,4 +1,5 @@
 """Shared GitHub API concurrency and bounded rate-limit backpressure."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -81,8 +82,9 @@ class APIScheduler:
             self.succeeded()
         remaining = headers.get("X-RateLimit-Remaining")
         exhausted = remaining == "0"
-        throttled = status == 429 or (status == 403 and (
-            exhausted or "rate limit" in message.lower() or "Retry-After" in headers))
+        throttled = status == 429 or (
+            status == 403 and (exhausted or "rate limit" in message.lower() or "Retry-After" in headers)
+        )
         if not throttled and not exhausted:
             return False
         try:

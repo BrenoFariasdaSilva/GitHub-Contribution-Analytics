@@ -1,4 +1,5 @@
 """Optional Python AST complexity on committed source; never execute target code."""
+
 from __future__ import annotations
 
 import ast
@@ -47,15 +48,31 @@ def python_complexity(text: str) -> list[dict]:
             elif isinstance(child, ast.comprehension):
                 complexity += 1 + len(child.ifs)
             elif isinstance(child, ast.Match):
-                complexity += sum(not (isinstance(case.pattern, ast.MatchAs) and case.pattern.pattern is None
-                                       and case.guard is None) for case in child.cases)
-        rows.append({"function": node.name, "line": node.lineno, "length": node.end_lineno - node.lineno + 1,
-                     "complexity": complexity, "documented": ast.get_docstring(node) is not None})
+                complexity += sum(
+                    not (isinstance(case.pattern, ast.MatchAs) and case.pattern.pattern is None and case.guard is None)
+                    for case in child.cases
+                )
+        rows.append(
+            {
+                "function": node.name,
+                "line": node.lineno,
+                "length": node.end_lineno - node.lineno + 1,
+                "complexity": complexity,
+                "documented": ast.get_docstring(node) is not None,
+            }
+        )
     return rows
 
 
-def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None] | None = None,
-                    cache: Path | None = None, fresh: bool = False, reader: BlobReader | None = None) -> dict:
+def collect_quality(
+    repo: Path,
+    config: dict,
+    *,
+    progress: Callable[[str], None] | None = None,
+    cache: Path | None = None,
+    fresh: bool = False,
+    reader: BlobReader | None = None,
+) -> dict:
     """Read committed Python blobs, record coverage, and store only derived observations."""
     if not config.get("code_quality_enabled", False):
         return {"state": "disabled", "reason": "Enable code_quality_enabled."}
@@ -63,13 +80,15 @@ def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None]
         head = run_git(repo, "rev-parse", default_ref(repo)).strip()
         rows, parsed, failed, unsupported = [], 0, 0, 0
         signature = fingerprint(["python-ast-v1", str(repo.resolve()), list(sys.version_info)])
-        if ("GIT_REPLACE_REF_BASE" in os.environ
-                or run_git(repo, "for-each-ref", "--format=%(refname)", "refs/replace").strip()):
+        if (
+            "GIT_REPLACE_REF_BASE" in os.environ
+            or run_git(repo, "for-each-ref", "--format=%(refname)", "refs/replace").strip()
+        ):
             cache = None  # Blob identity is not immutable when Git object replacement is active.
         saved = {} if fresh else read_cache(cache, signature)
         measured = {}
         reused = 0
-        with (nullcontext(reader) if reader is not None else BlobReader(repo)) as reader:
+        with nullcontext(reader) if reader is not None else BlobReader(repo) as reader:
             for index, (_, oid, path) in enumerate(tracked_blobs(repo, head), 1):
                 if progress and (index == 1 or index % 100 == 0):
                     progress(f"Python quality: scanned {index} tracked blobs")
@@ -94,9 +113,16 @@ def collect_quality(repo: Path, config: dict, *, progress: Callable[[str], None]
         if progress:
             progress(f"Python quality: {reused} reused, {parsed - reused} parsed, {failed} failed")
         state = "partial" if failed and parsed else "unavailable" if failed else "available"
-        return {"state": state, "head": head, "records": rows, "parsed_files": parsed, "failed_files": failed,
-                "unsupported_files": unsupported, "fetched_at": datetime.now(timezone.utc).isoformat(),
-                "reason": f"Python-only: {parsed} parsed, {failed} failed, {unsupported} other files excluded."}
+        return {
+            "state": state,
+            "head": head,
+            "records": rows,
+            "parsed_files": parsed,
+            "failed_files": failed,
+            "unsupported_files": unsupported,
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "reason": f"Python-only: {parsed} parsed, {failed} failed, {unsupported} other files excluded.",
+        }
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
         return {"state": "unavailable", "reason": "Could not analyze committed Python source."}
 
@@ -118,11 +144,19 @@ def quality_summary(ctx) -> pd.DataFrame:
         if item["name"] not in ctx.repositories or entry.get("state") not in {"available", "partial"}:
             continue
         frame = pd.DataFrame(entry["records"])
-        row = {"repo": item["name"], "parsed_python_files": entry["parsed_files"],
-               "failed_python_files": entry["failed_files"], "unsupported_files": entry["unsupported_files"],
-               "functions": len(frame)}
+        row = {
+            "repo": item["name"],
+            "parsed_python_files": entry["parsed_files"],
+            "failed_python_files": entry["failed_files"],
+            "unsupported_files": entry["unsupported_files"],
+            "functions": len(frame),
+        }
         if not frame.empty:
-            row.update(median_complexity=frame.complexity.median(), p95_complexity=frame.complexity.quantile(.95),
-                       median_function_length=frame.length.median(), documented_pct=100 * frame.documented.mean())
+            row.update(
+                median_complexity=frame.complexity.median(),
+                p95_complexity=frame.complexity.quantile(0.95),
+                median_function_length=frame.length.median(),
+                documented_pct=100 * frame.documented.mean(),
+            )
         rows.append(row)
     return pd.DataFrame(rows)

@@ -1,4 +1,5 @@
 """Portable dependency setup and Make-independent application entry point."""
+
 from __future__ import annotations
 
 import argparse
@@ -105,8 +106,12 @@ def stage(label: str):
 def successful(*command: str) -> bool:
     """Test an existing dependency without downloading anything or printing noisy probe output."""
     try:
-        return subprocess.run(command, cwd=ROOT, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, check=False).returncode == 0
+        return (
+            subprocess.run(
+                command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+            ).returncode
+            == 0
+        )
     except OSError:
         return False
 
@@ -146,8 +151,17 @@ def launch_dashboard(python: str, started: float) -> None:
     command = (python, "-m", "streamlit", "run", "app.py")
     # Streamlit prints the URL only after its HTTP server starts. Do not count process lifetime.
     launch_started = perf_counter()
-    with subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", bufsize=1) as process:
+    with subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    ) as process:
         assert process.stdout is not None
         announced = False
         try:
@@ -158,8 +172,11 @@ def launch_dashboard(python: str, started: float) -> None:
                     announced = True
                     record_startup("command to server ready", perf_counter() - started)
                     record_startup("server startup", perf_counter() - launch_started)
-                    print(f"[Startup] Streamlit server announced readiness in {perf_counter() - launch_started:.1f}s; "
-                          f"total command-to-server time: {perf_counter() - started:.1f}s", flush=True)
+                    print(
+                        f"[Startup] Streamlit server announced readiness in {perf_counter() - launch_started:.1f}s; "
+                        f"total command-to-server time: {perf_counter() - started:.1f}s",
+                        flush=True,
+                    )
         except KeyboardInterrupt:
             if process.poll() is None:
                 process.terminate()

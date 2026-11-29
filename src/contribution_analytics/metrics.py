@@ -163,8 +163,11 @@ def export_all(
         records, coverage = snapshot_data(metadata, names, kind, github_enabled)
         github_summary[kind] = {**snapshot_summary(records, coverage, kind), "coverage": coverage}
         label = "github_issues" if kind == "issues" else "github_pull_requests"
-        for suffix, frame in [("", records), ("_events", github_events(records, kind, timezone)),
-                              ("_coverage", pd.DataFrame(coverage))]:
+        for suffix, frame in [
+            ("", records),
+            ("_events", github_events(records, kind, timezone)),
+            ("_coverage", pd.DataFrame(coverage)),
+        ]:
             csv_path = csv_dir / f"{label}{suffix}.csv"
             json_path = json_dir / f"{label}{suffix}.json"
             frame.to_csv(csv_path, index=False)

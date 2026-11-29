@@ -1,4 +1,5 @@
 """End-to-end cold, warm and strict refresh equivalence with mocked HTTP and real Git."""
+
 import argparse
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -19,32 +20,60 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
     """Reuse complete observations while refreshing mutable state; strict mode fetches REST anew."""
     repo = tmp_path / "source"
     repo.mkdir()
-    for args in [("init", "-b", "main"), ("config", "user.name", "Alice"),
-                 ("config", "user.email", "alice@example.test")]:
+    for args in [
+        ("init", "-b", "main"),
+        ("config", "user.name", "Alice"),
+        ("config", "user.email", "alice@example.test"),
+    ]:
         subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
     (repo / "sample.py").write_text('def greet():\n    """Return a greeting."""\n    return 1\n')
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-m", "feat: init"], check=True, capture_output=True)
     head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
     config = {
-        "repositories": {"r": {"path": str(repo), "github": "org/r"}}, "timezone": "UTC",
-        "github_enabled": True, "github_deep_enabled": True, "github_actions_enabled": True,
-        "rework_enabled": True, "ownership_enabled": True, "code_quality_enabled": True,
-        "github_pr_cache_hours": 168, "github_transport": "auto", "github_graphql_batch_size": 25,
-        "github_conditional_requests": True, "github_incremental_enabled": True,
-        "github_actions_incremental_enabled": True, "startup_mode": "stale_while_revalidate",
+        "repositories": {"r": {"path": str(repo), "github": "org/r"}},
+        "timezone": "UTC",
+        "github_enabled": True,
+        "github_deep_enabled": True,
+        "github_actions_enabled": True,
+        "rework_enabled": True,
+        "ownership_enabled": True,
+        "code_quality_enabled": True,
+        "github_pr_cache_hours": 168,
+        "github_transport": "auto",
+        "github_graphql_batch_size": 25,
+        "github_conditional_requests": True,
+        "github_incremental_enabled": True,
+        "github_actions_incremental_enabled": True,
+        "startup_mode": "stale_while_revalidate",
         "incremental_exports": True,
     }
     settings = tmp_path / "settings.yaml"
     settings.write_text(yaml.safe_dump(config))
     created = (datetime.now(timezone.utc) - timedelta(days=2)).replace(microsecond=0).isoformat()
     merged = (datetime.now(timezone.utc) - timedelta(days=1)).replace(microsecond=0).isoformat()
-    issue = {"id": 1, "number": 1, "state": "closed", "created_at": created, "closed_at": merged,
-             "updated_at": merged, "user": {"login": "alice"}, "labels": [{"name": "bug"}]}
+    issue = {
+        "id": 1,
+        "number": 1,
+        "state": "closed",
+        "created_at": created,
+        "closed_at": merged,
+        "updated_at": merged,
+        "user": {"login": "alice"},
+        "labels": [{"name": "bug"}],
+    }
     pr = {**issue, "id": 2, "number": 2, "merged_at": merged}
     review = {"id": 3, "submitted_at": merged, "state": "APPROVED", "user": {"login": "alice"}}
-    run = {"id": 4, "workflow_id": 1, "status": "completed", "conclusion": "success", "run_attempt": 1,
-           "created_at": created, "run_started_at": created, "updated_at": merged}
+    run = {
+        "id": 4,
+        "workflow_id": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "created_at": created,
+        "run_started_at": created,
+        "updated_at": merged,
+    }
     calls = []
 
     def request(endpoint, *, query=None, headers=None):
@@ -55,9 +84,15 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
         calls.append((path, params, query, headers))
         if query and "query Population" in query:
             is_issue = " issues(" in query
-            node = {"fullDatabaseId": "1" if is_issue else "2", "number": 1 if is_issue else 2,
-                    "state": "CLOSED" if is_issue else "MERGED", "createdAt": created,
-                    "closedAt": merged, "updatedAt": merged, "author": {"login": "alice", "__typename": "User"}}
+            node = {
+                "fullDatabaseId": "1" if is_issue else "2",
+                "number": 1 if is_issue else 2,
+                "state": "CLOSED" if is_issue else "MERGED",
+                "createdAt": created,
+                "closedAt": merged,
+                "updatedAt": merged,
+                "author": {"login": "alice", "__typename": "User"},
+            }
             if is_issue:
                 node["labels"] = {"totalCount": 1, "pageInfo": {"hasNextPage": False}, "nodes": [{"name": "bug"}]}
             else:
@@ -65,12 +100,33 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
             connection = {"totalCount": 1, "nodes": [node], "pageInfo": {"hasNextPage": False}}
             payload = {"data": {"repository": {"issues" if is_issue else "pullRequests": connection}}}
         elif query:
-            payload = {"data": {"repository": {"p0": {
-                "number": 2, "createdAt": created, "mergedAt": merged, "updatedAt": merged,
-                "additions": 10, "deletions": 2, "mergeCommit": {"oid": head},
-                "reviews": {"totalCount": 1, "pageInfo": {"hasNextPage": False}, "nodes": [
-                    {"id": "review", "submittedAt": merged, "state": "APPROVED", "author": {"login": "alice"}}]},
-            }}}}
+            payload = {
+                "data": {
+                    "repository": {
+                        "p0": {
+                            "number": 2,
+                            "createdAt": created,
+                            "mergedAt": merged,
+                            "updatedAt": merged,
+                            "additions": 10,
+                            "deletions": 2,
+                            "mergeCommit": {"oid": head},
+                            "reviews": {
+                                "totalCount": 1,
+                                "pageInfo": {"hasNextPage": False},
+                                "nodes": [
+                                    {
+                                        "id": "review",
+                                        "submittedAt": merged,
+                                        "state": "APPROVED",
+                                        "author": {"login": "alice"},
+                                    }
+                                ],
+                            },
+                        }
+                    }
+                }
+            }
         elif path.endswith("/issues"):
             payload = [] if "since" in params else [issue]
         elif path.endswith("/pulls"):
@@ -109,8 +165,7 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
     main.analyze(args)
     main.export(args)
     warm = load_data(tmp_path / "data" / "processed")
-    assert not any(query or path.endswith("/pulls/2") or path.endswith("/reviews")
-                   for path, _, query, _ in calls)
+    assert not any(query or path.endswith("/pulls/2") or path.endswith("/reviews") for path, _, query, _ in calls)
     assert any("since" in params for _, params, _, _ in calls)
     assert any("created" in params for _, params, _, _ in calls)
     assert any(headers for _, _, _, headers in calls)
@@ -120,8 +175,7 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
     main.export(args)
     fresh = load_data(tmp_path / "data" / "processed")
     assert any(path.endswith("/reviews") for path, _, _, _ in calls)
-    assert not any(query or headers or "since" in params or "created" in params
-                   for _, params, query, headers in calls)
+    assert not any(query or headers or "since" in params or "created" in params for _, params, query, headers in calls)
     calls.clear()
     args.optimized = True
     main.analyze(args)
@@ -140,7 +194,6 @@ def test_incremental_pipeline(tmp_path, monkeypatch):
         assert a["actions"]["records"] == b["actions"]["records"]
         for key in ("bugs", "releases"):
             assert a["github_deep"][key] == b["github_deep"][key]
-        assert [{k: v for k, v in row.items() if k != "detail_collected_at"}
-                for row in a["github_deep"]["pulls"]] == [
-                    {k: v for k, v in row.items() if k != "detail_collected_at"}
-                    for row in b["github_deep"]["pulls"]]
+        assert [{k: v for k, v in row.items() if k != "detail_collected_at"} for row in a["github_deep"]["pulls"]] == [
+            {k: v for k, v in row.items() if k != "detail_collected_at"} for row in b["github_deep"]["pulls"]
+        ]

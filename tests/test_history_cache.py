@@ -1,4 +1,5 @@
 """Real Git regression tests for incremental numstat and current reachability."""
+
 import subprocess
 
 import pandas as pd

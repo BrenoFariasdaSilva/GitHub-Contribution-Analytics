@@ -1,4 +1,5 @@
 """Authenticated GitHub.com read-only HTTP transport with reusable thread-local sessions."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -47,9 +48,13 @@ class GitHubHTTP:
         if not hasattr(self.local, "session"):
             session = requests.Session()
             session.auth = self.authenticate
-            session.headers.update({
-                                    "Accept": "application/vnd.github+json", "User-Agent": "contribution-analytics",
-                                    "X-GitHub-Api-Version": "2022-11-28"})
+            session.headers.update(
+                {
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "contribution-analytics",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                }
+            )
             self.local.session = session
             with self.lock:
                 self.sessions.append(session)
@@ -68,11 +73,17 @@ class GitHubHTTP:
         for attempt in range(2):
             try:
                 with self.scheduler.slot():
-                    response = self.session().request("POST" if query is not None else "GET", url,
-                                                      json={"query": query} if query is not None else None,
-                                                      headers=headers, timeout=(10, 60), allow_redirects=False)
-                    limited = self.scheduler.observe(response.status_code, response.headers,
-                                                     response.text if response.status_code == 403 else "")
+                    response = self.session().request(
+                        "POST" if query is not None else "GET",
+                        url,
+                        json={"query": query} if query is not None else None,
+                        headers=headers,
+                        timeout=(10, 60),
+                        allow_redirects=False,
+                    )
+                    limited = self.scheduler.observe(
+                        response.status_code, response.headers, response.text if response.status_code == 403 else ""
+                    )
             except requests.RequestException:
                 if attempt == 0:
                     sleep(1)
@@ -122,9 +133,16 @@ class GitHubHTTP:
             try:
                 sanitized = projection(url, payload)
                 if sanitized is not None:
-                    store.replace({"response": {"payload": sanitized, "next": next_link,
-                                   "etag": response.headers.get("ETag"),
-                                   "modified": response.headers.get("Last-Modified")}})
+                    store.replace(
+                        {
+                            "response": {
+                                "payload": sanitized,
+                                "next": next_link,
+                                "etag": response.headers.get("ETag"),
+                                "modified": response.headers.get("Last-Modified"),
+                            }
+                        }
+                    )
             except (ValueError, KeyError, TypeError, AttributeError):
                 pass  # The collector still validates the original uncached response.
         return payload, next_link
@@ -136,8 +154,9 @@ class GitHubHTTP:
             raise ValueError("Expected GitHub API object")
         return obj
 
-    def pages(self, endpoint: str, jq: str | None = None,
-              stop: Callable[[list[dict]], bool] | None = None) -> list[dict]:
+    def pages(
+        self, endpoint: str, jq: str | None = None, stop: Callable[[list[dict]], bool] | None = None
+    ) -> list[dict]:
         """Follow every validated next link and reject incomplete page sequences."""
         rows, visited = [], set()
         url = safe_url(endpoint)

@@ -44,22 +44,37 @@ def test_github_exports_are_scoped_and_distinguish_unavailable(tmp_path: Path) -
     commits = pd.DataFrame(columns=["sha", "contributor", "is_merge", "additions", "deletions", "author_date"])
     files = pd.DataFrame()
     loc = pd.DataFrame(columns=["path", "physical_loc", "language"])
-    records = normalize_records([{
-        "number": 1, "state": "closed", "created_at": "2025-01-01T00:00:00Z",
-        "closed_at": "2025-01-02T00:00:00Z", "user": {"login": "alice"},
-    }], "issues", [])
+    records = normalize_records(
+        [
+            {
+                "number": 1,
+                "state": "closed",
+                "created_at": "2025-01-01T00:00:00Z",
+                "closed_at": "2025-01-02T00:00:00Z",
+                "user": {"login": "alice"},
+            }
+        ],
+        "issues",
+        [],
+    )
     metadata = [
-        {"name": "visible", "path": "/private/path", "github": {
-            "repository": "Org/visible", "fetched_at": "2025-01-03T00:00:00Z",
-            "issues": {"state": "available", "reason": "ok", "records": records},
-            "pulls": {"state": "unavailable", "reason": "denied", "records": []},
-        }},
+        {
+            "name": "visible",
+            "path": "/private/path",
+            "github": {
+                "repository": "Org/visible",
+                "fetched_at": "2025-01-03T00:00:00Z",
+                "issues": {"state": "available", "reason": "ok", "records": records},
+                "pulls": {"state": "unavailable", "reason": "denied", "records": []},
+            },
+        },
         {"name": "hidden", "github": {"repository": "Other/hidden"}},
     ]
     # Export callers pass scoped metadata, but the GitHub export also scopes by configured names.
     scoped = metadata[:1]
-    export_all(tmp_path, commits, files, loc, scoped, Branding("Analytics", "safe"),
-               repositories=["visible", "unprocessed"])
+    export_all(
+        tmp_path, commits, files, loc, scoped, Branding("Analytics", "safe"), repositories=["visible", "unprocessed"]
+    )
     output = tmp_path / "exports" / "json"
     summary_data = json.loads((output / "analysis_metadata.json").read_text())
     assert summary_data["github"]["issues"]["state"] == "partial"

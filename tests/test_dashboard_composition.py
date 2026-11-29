@@ -14,44 +14,44 @@ def test_dashboard_metric_keys_exist_and_are_unique():
 
 def test_engineering_knowledge_risk_page():
     """Verify engineering knowledge risk page."""
-    assert 'Engineering Knowledge Risk' in DASHBOARDS
+    assert "Engineering Knowledge Risk" in DASHBOARDS
 
 
 def test_contributor_lifecycle_page():
     """Verify contributor lifecycle page."""
-    assert 'Contributor Lifecycle' in DASHBOARDS
+    assert "Contributor Lifecycle" in DASHBOARDS
 
 
 def test_pull_request_efficiency_page():
     """Verify pull request efficiency page."""
-    assert 'Pull Request Efficiency' in DASHBOARDS
+    assert "Pull Request Efficiency" in DASHBOARDS
 
 
 def test_predictive_repository_analytics_page():
     """Verify predictive repository analytics page."""
-    assert 'Predictive Repository Analytics' in DASHBOARDS
+    assert "Predictive Repository Analytics" in DASHBOARDS
 
 
 def test_maintainability_and_technical_debt_page():
     """Verify maintainability and technical debt page."""
-    assert 'Maintainability and Technical Debt' in DASHBOARDS
+    assert "Maintainability and Technical Debt" in DASHBOARDS
 
 
 def test_software_delivery_performance_page():
     """Verify software delivery performance page."""
-    assert 'Software Delivery Performance' in DASHBOARDS
+    assert "Software Delivery Performance" in DASHBOARDS
 
 
 def test_ci_performance_and_reliability_page():
     """Verify ci performance and reliability page."""
-    assert 'CI Performance and Reliability' in DASHBOARDS
+    assert "CI Performance and Reliability" in DASHBOARDS
 
 
 def test_dependency_health_page():
     """Verify dependency health page."""
-    assert 'Dependency Health' in DASHBOARDS
+    assert "Dependency Health" in DASHBOARDS
 
 
 def test_test_quality_and_coverage_page():
     """Verify test quality and coverage page."""
-    assert 'Test Quality and Coverage' in DASHBOARDS
+    assert "Test Quality and Coverage" in DASHBOARDS

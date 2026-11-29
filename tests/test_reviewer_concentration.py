@@ -13,4 +13,4 @@ def test_concentration():
     with patch("contribution_analytics.reviewer_concentration.review_network", return_value=edges):
         result = reviewer_concentration(SimpleNamespace())
     assert result.share_pct.tolist() == [75, 25]
-    assert result.hhi.iloc[0] == pytest.approx(.625)
+    assert result.hhi.iloc[0] == pytest.approx(0.625)

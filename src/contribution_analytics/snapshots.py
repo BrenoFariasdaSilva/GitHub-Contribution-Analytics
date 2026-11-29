@@ -1,4 +1,5 @@
 """Immutable processed generations, atomic publication, and local writer exclusion."""
+
 from __future__ import annotations
 
 import os

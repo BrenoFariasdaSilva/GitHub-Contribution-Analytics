@@ -11,8 +11,14 @@ FEATURE_REQUIREMENTS = {
     "Code ownership": ("ownership_enabled",),
     "PR size versus line rework": ("github_enabled", "github_deep_enabled", "rework_enabled"),
 }
-DEFAULTS = {"github_enabled": True, "github_deep_enabled": False, "rework_enabled": False, "ownership_enabled": False,
-            "github_actions_enabled": False, "code_quality_enabled": False}
+DEFAULTS = {
+    "github_enabled": True,
+    "github_deep_enabled": False,
+    "rework_enabled": False,
+    "ownership_enabled": False,
+    "github_actions_enabled": False,
+    "code_quality_enabled": False,
+}
 
 
 def missing_settings(config: Mapping, keys: tuple[str, ...]) -> tuple[str, ...]:
@@ -30,6 +36,12 @@ def feature_status(config: Mapping) -> list[dict[str, str]]:
     rows = []
     for feature, keys in FEATURE_REQUIREMENTS.items():
         missing = missing_settings(config, keys)
-        rows.append({"feature": feature, "configuration": "Disabled" if missing else "Enabled",
-                     "required_settings": settings_yaml(keys), "missing_settings": settings_yaml(missing)})
+        rows.append(
+            {
+                "feature": feature,
+                "configuration": "Disabled" if missing else "Enabled",
+                "required_settings": settings_yaml(keys),
+                "missing_settings": settings_yaml(missing),
+            }
+        )
     return rows

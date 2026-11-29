@@ -1,4 +1,5 @@
 """Trailing robust churn baselines; no look-ahead or machine-learning dependency."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -21,11 +22,20 @@ def churn_anomalies(ctx) -> pd.DataFrame:
         eligible = weeks[weeks >= group.week.min()]
         series = group.groupby("week").churn.sum().reindex(eligible, fill_value=0)
         for index, (week, churn) in enumerate(series.items()):
-            history = series.iloc[max(0, index - 8):index]
+            history = series.iloc[max(0, index - 8) : index]
             median = history.median() if len(history) == 8 else None
             mad = (history - median).abs().median() if median is not None else None
-            score = .67448975 * (churn - median) / mad if mad else None
-            rows.append({"repo": repo, "week": week.date(), "churn": int(churn), "baseline_median": median,
-                         "mad": mad, "robust_z": score, "anomaly": abs(score) >= 3.5 if score is not None else None,
-                         "baseline_weeks": len(history)})
+            score = 0.67448975 * (churn - median) / mad if mad else None
+            rows.append(
+                {
+                    "repo": repo,
+                    "week": week.date(),
+                    "churn": int(churn),
+                    "baseline_median": median,
+                    "mad": mad,
+                    "robust_z": score,
+                    "anomaly": abs(score) >= 3.5 if score is not None else None,
+                    "baseline_weeks": len(history),
+                }
+            )
     return pd.DataFrame(rows)

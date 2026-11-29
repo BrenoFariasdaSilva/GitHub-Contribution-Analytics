@@ -1,4 +1,5 @@
 """Run compatible-cache detection in the project's configured virtual environment."""
+
 from __future__ import annotations
 
 import sys

@@ -1,4 +1,5 @@
 """Descriptive issue backlog extrapolation; no event timeline or uncertainty model."""
+
 import math
 
 import pandas as pd
@@ -34,8 +35,18 @@ def backlog_forecast(ctx) -> pd.DataFrame:
             backlog = int(((created <= cutoff) & (closed_at.isna() | (closed_at > cutoff))).sum())
         rate = (opened - closed) / 8
         for week in range(1, 5):
-            rows.append({"repo": item["name"], "baseline_date": cutoff.date(), "baseline_backlog": backlog,
-                         "training_weeks": 8, "opened": opened, "closed": closed, "weekly_net": rate,
-                         "forecast_week": week, "forecast_date": (cutoff + pd.Timedelta(weeks=week)).date(),
-                         "projected_backlog": max(0, math.floor(backlog + week * rate + .5))})
+            rows.append(
+                {
+                    "repo": item["name"],
+                    "baseline_date": cutoff.date(),
+                    "baseline_backlog": backlog,
+                    "training_weeks": 8,
+                    "opened": opened,
+                    "closed": closed,
+                    "weekly_net": rate,
+                    "forecast_week": week,
+                    "forecast_date": (cutoff + pd.Timedelta(weeks=week)).date(),
+                    "projected_backlog": max(0, math.floor(backlog + week * rate + 0.5)),
+                }
+            )
     return pd.DataFrame(rows)

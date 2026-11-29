@@ -85,8 +85,14 @@ def gh_run(*args: str) -> subprocess.CompletedProcess[str]:
     env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
     with SCHEDULER.slot():
         result = subprocess.run(
-            [gh_executable(ROOT) or "gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=env, check=False, timeout=600,
+            [gh_executable(ROOT) or "gh", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            check=False,
+            timeout=600,
         )
         if result.returncode and ("rate limit" in result.stderr.lower() or "http 429" in result.stderr.lower()):
             SCHEDULER.defer(60)
@@ -260,13 +266,24 @@ def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]
         if (merged and row["state"] != "closed") or (row["state"] == "closed" and not closed):
             raise ValueError("Inconsistent GitHub record state")
         state = "merged" if merged else row["state"]
-        bot = user.get("type") == "Bot" or author.lower().endswith("[bot]") or any(
-            pattern.lower() in author.lower() for pattern in patterns if pattern
+        bot = (
+            user.get("type") == "Bot"
+            or author.lower().endswith("[bot]")
+            or any(pattern.lower() in author.lower() for pattern in patterns if pattern)
         )
-        records[number] = {"number": number, "author": author, "is_bot": bot, "state": state,
-                           "created_at": created, "closed_at": closed, "merged_at": merged}
-        if kind == "issues" and isinstance(row.get("labels"), list) and all(
-            isinstance(label, dict) and isinstance(label.get("name"), str) for label in row["labels"]
+        records[number] = {
+            "number": number,
+            "author": author,
+            "is_bot": bot,
+            "state": state,
+            "created_at": created,
+            "closed_at": closed,
+            "merged_at": merged,
+        }
+        if (
+            kind == "issues"
+            and isinstance(row.get("labels"), list)
+            and all(isinstance(label, dict) and isinstance(label.get("name"), str) for label in row["labels"])
         ):
             records[number]["bug_label"] = any(label["name"].casefold() == "bug" for label in row["labels"])
         if type(row.get("id")) is int and row.get("updated_at"):
@@ -277,8 +294,10 @@ def normalize_records(rows: list[dict[str, Any]], kind: str, patterns: list[str]
 def valid_sync_rows(records: list[dict]) -> bool:
     """An incremental snapshot must contain stable identities and validated update timestamps."""
     try:
-        return all(type(r["id"]) is int and type(r["number"]) is int
-                   and timestamp(r["updated_at"], required=True) for r in records)
+        return all(
+            type(r["id"]) is int and type(r["number"]) is int and timestamp(r["updated_at"], required=True)
+            for r in records
+        )
     except (KeyError, TypeError, ValueError):
         return False
 
@@ -309,18 +328,21 @@ def graphql_population(identity: str, kind: str) -> list[dict]:
         raise ValueError("Invalid GraphQL population")
     owner, name = identity.split("/")
     connection = "issues" if kind == "issues" else "pullRequests"
-    extra = ("labels(first: 100) { totalCount pageInfo { hasNextPage } nodes { name } }"
-             if kind == "issues" else "mergedAt")
+    extra = (
+        "labels(first: 100) { totalCount pageInfo { hasNextPage } nodes { name } }" if kind == "issues" else "mergedAt"
+    )
     fields = "fullDatabaseId number state createdAt closedAt updatedAt author { login __typename } " + extra
     page_size = 50 if kind == "issues" else 100
     states = "OPEN, CLOSED" if kind == "issues" else "OPEN, CLOSED, MERGED"
     cursor, seen, cursors, records, expected = None, set(), set(), [], None
     while True:
         after = ", after: " + json.dumps(cursor) if cursor else ""
-        query = (f"query Population {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) "
-                 f"{{ {connection}(first: {page_size}{after}, states: [{states}], "
-                 "orderBy: {field: CREATED_AT, direction: ASC}) "
-                 f"{{ totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {fields} }} }} }} }}")
+        query = (
+            f"query Population {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) "
+            f"{{ {connection}(first: {page_size}{after}, states: [{states}], "
+            "orderBy: {field: CREATED_AT, direction: ASC}) "
+            f"{{ totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {fields} }} }} }} }}"
+        )
         page = graphql(query)["repository"][connection]
         total = page["totalCount"]
         if type(total) is not int or total < 0 or (expected is not None and total != expected):
@@ -328,8 +350,12 @@ def graphql_population(identity: str, kind: str) -> list[dict]:
         expected = total
         for node in page["nodes"]:
             actor = node["author"]
-            if (not actor or actor["__typename"] not in {"User", "Bot"}
-                    or not isinstance(actor.get("login"), str) or not actor["login"]):
+            if (
+                not actor
+                or actor["__typename"] not in {"User", "Bot"}
+                or not isinstance(actor.get("login"), str)
+                or not actor["login"]
+            ):
                 raise ValueError("Ambiguous GraphQL actor; use REST")
             identifier = node["fullDatabaseId"]
             if isinstance(identifier, str) and re.fullmatch(r"[0-9]+", identifier):
@@ -340,13 +366,22 @@ def graphql_population(identity: str, kind: str) -> list[dict]:
             state = node["state"]
             if state not in {"OPEN", "CLOSED", "MERGED"} or (kind == "issues" and state == "MERGED"):
                 raise ValueError("Invalid GraphQL state")
-            row = {"id": identifier, "number": node["number"], "state": "open" if state == "OPEN" else "closed",
-                   "created_at": node["createdAt"], "updated_at": node["updatedAt"],
-                   "closed_at": node["closedAt"], "user": {"login": actor["login"], "type": actor["__typename"]}}
+            row = {
+                "id": identifier,
+                "number": node["number"],
+                "state": "open" if state == "OPEN" else "closed",
+                "created_at": node["createdAt"],
+                "updated_at": node["updatedAt"],
+                "closed_at": node["closedAt"],
+                "user": {"login": actor["login"], "type": actor["__typename"]},
+            }
             if kind == "issues":
                 labels = node["labels"]
-                if (labels["pageInfo"]["hasNextPage"] or len(labels["nodes"]) != labels["totalCount"]
-                        or not all(isinstance(label.get("name"), str) for label in labels["nodes"])):
+                if (
+                    labels["pageInfo"]["hasNextPage"]
+                    or len(labels["nodes"]) != labels["totalCount"]
+                    or not all(isinstance(label.get("name"), str) for label in labels["nodes"])
+                ):
                     raise ValueError("Incomplete GraphQL labels")
                 row["labels"] = labels["nodes"]
             else:
@@ -358,8 +393,13 @@ def graphql_population(identity: str, kind: str) -> list[dict]:
         if not info["hasNextPage"]:
             break
         next_cursor = info["endCursor"]
-        if (not isinstance(next_cursor, str) or not next_cursor or next_cursor in cursors
-                or not page["nodes"] or len(records) >= total):
+        if (
+            not isinstance(next_cursor, str)
+            or not next_cursor
+            or next_cursor in cursors
+            or not page["nodes"]
+            or len(records) >= total
+        ):
             raise ValueError("Invalid GraphQL cursor")
         cursors.add(next_cursor)
         cursor = next_cursor
@@ -388,14 +428,19 @@ def merge_changed_records(previous: list[dict], changed: list[dict]) -> list[dic
     return [by_number[number] for number in sorted(by_number)]
 
 
-def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncCache, *,
-                     optimized: bool = False, cache_minutes: int = 0) -> dict:
+def synchronize_kind(
+    identity: str, kind: str, patterns: list[str], cache: SyncCache, *, optimized: bool = False, cache_minutes: int = 0
+) -> dict:
     """Reconcile complete populations periodically and merge bounded update windows between them."""
     recent = cache.recent(cache_minutes)
     if recent is not None and valid_sync_rows(recent["records"]):
-        return {"state": "available", "reason": "Reused bounded-age API snapshot; no live refresh.",
-                "records": recent["records"], "full_reconciled_at": recent["full_at"],
-                "fetched_at": recent["last_at"]}
+        return {
+            "state": "available",
+            "reason": "Reused bounded-age API snapshot; no live refresh.",
+            "records": recent["records"],
+            "full_reconciled_at": recent["full_at"],
+            "fetched_at": recent["last_at"],
+        }
     previous = cache.previous()
     if previous is not None and valid_sync_rows(previous["records"]):
         try:
@@ -410,9 +455,13 @@ def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncC
                 raise ValueError("Incomplete incremental identity fields")
             records = merge_changed_records(previous["records"], changed)
             cache.save(records, previous)
-            return {"state": "available", "reason": "Incremental API snapshot; deletions/older changes "
-                    "reconciled periodically.", "records": records, "full_reconciled_at": previous["full_at"],
-                    "fetched_at": cache.now.isoformat()}
+            return {
+                "state": "available",
+                "reason": "Incremental API snapshot; deletions/older changes reconciled periodically.",
+                "records": records,
+                "full_reconciled_at": previous["full_at"],
+                "fetched_at": cache.now.isoformat(),
+            }
         except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
             pass  # Retry authoritatively rather than returning an incomplete update.
     records = None
@@ -432,14 +481,26 @@ def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncC
     if valid_sync_rows(records):
         cache.save(records, None)
     reason = "Complete GraphQL API snapshot." if source == "GraphQL" else "Complete API snapshot."
-    return {"state": "available", "reason": reason, "records": records,
-            "full_reconciled_at": cache.now.isoformat(), "fetched_at": cache.now.isoformat()}
+    return {
+        "state": "available",
+        "reason": reason,
+        "records": records,
+        "full_reconciled_at": cache.now.isoformat(),
+        "fetched_at": cache.now.isoformat(),
+    }
 
 
 def collect_github(
-    item: dict[str, Any], repository: Path, config: dict[str, Any], status: dict[str, str],
-    *, database: Path | None = None, cache_key: str = "", auth_scope: str | None = None, fresh: bool = False,
-    optimized: bool = False
+    item: dict[str, Any],
+    repository: Path,
+    config: dict[str, Any],
+    status: dict[str, str],
+    *,
+    database: Path | None = None,
+    cache_key: str = "",
+    auth_scope: str | None = None,
+    fresh: bool = False,
+    optimized: bool = False,
 ) -> dict[str, Any]:
     """Collect issues and PRs independently, keeping unavailable distinct from empty."""
     identity = resolve_github(item, repository) if status["state"] == "available" else None
@@ -448,22 +509,40 @@ def collect_github(
         if status["state"] != "available":
             snapshot[kind] = {**status, "records": []}
         elif not identity:
-            snapshot[kind] = {"state": "unavailable", "reason": "No valid GitHub.com repository metadata or origin.",
-                              "records": []}
+            snapshot[kind] = {
+                "state": "unavailable",
+                "reason": "No valid GitHub.com repository metadata or origin.",
+                "records": [],
+            }
         else:
             try:
                 patterns = config.get("bot_patterns", [])
-                cache = SyncCache(database, f"{kind}:{cache_key or identity}", identity, auth_scope,
-                                  config.get("github_full_reconcile_hours", 168),
-                                  enabled=config.get("github_incremental_enabled", False), fresh=fresh,
-                                  policy=["bug-label-v1", patterns])
-                snapshot[kind] = synchronize_kind(identity, kind, patterns, cache, optimized=optimized,
-                                                  cache_minutes=config.get("github_snapshot_cache_minutes", 0))
+                cache = SyncCache(
+                    database,
+                    f"{kind}:{cache_key or identity}",
+                    identity,
+                    auth_scope,
+                    config.get("github_full_reconcile_hours", 168),
+                    enabled=config.get("github_incremental_enabled", False),
+                    fresh=fresh,
+                    policy=["bug-label-v1", patterns],
+                )
+                snapshot[kind] = synchronize_kind(
+                    identity,
+                    kind,
+                    patterns,
+                    cache,
+                    optimized=optimized,
+                    cache_minutes=config.get("github_snapshot_cache_minutes", 0),
+                )
             except RuntimeError as error:
                 snapshot[kind] = {"state": "unavailable", "reason": str(error), "records": []}
             except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
-                snapshot[kind] = {"state": "unavailable", "reason": "GitHub API response or execution failed.",
-                                  "records": []}
+                snapshot[kind] = {
+                    "state": "unavailable",
+                    "reason": "GitHub API response or execution failed.",
+                    "records": [],
+                }
     return snapshot
 
 
@@ -475,12 +554,21 @@ def snapshot_data(
     records, coverage = [], []
     for name in repositories:
         snapshot = by_name.get(name, {}) if enabled else {}
-        fallback = {"state": "unavailable" if enabled else "disabled",
-                    "reason": "Run analysis to collect GitHub data." if enabled else "Disabled in settings.yaml."}
+        fallback = {
+            "state": "unavailable" if enabled else "disabled",
+            "reason": "Run analysis to collect GitHub data." if enabled else "Disabled in settings.yaml.",
+        }
         result = snapshot.get(kind, fallback)
-        coverage.append({"repo": name, "github": snapshot.get("repository"), "state": result["state"],
-                         "reason": result["reason"], "fetched_at": result.get("fetched_at", snapshot.get("fetched_at")),
-                         "full_reconciled_at": result.get("full_reconciled_at")})
+        coverage.append(
+            {
+                "repo": name,
+                "github": snapshot.get("repository"),
+                "state": result["state"],
+                "reason": result["reason"],
+                "fetched_at": result.get("fetched_at", snapshot.get("fetched_at")),
+                "full_reconciled_at": result.get("full_reconciled_at"),
+            }
+        )
         if result["state"] == "available":
             records.extend({"repo": name, **row} for row in result["records"])
     return pd.DataFrame(records, columns=COLUMNS), coverage
@@ -502,8 +590,14 @@ def github_events(records: pd.DataFrame, kind: str, tz: str) -> pd.DataFrame:
 
 
 def filter_events(
-    records: pd.DataFrame, kind: str, tz: str, start: Any, end: Any,
-    *, authors: list[str] | None = None, humans_only: bool = False,
+    records: pd.DataFrame,
+    kind: str,
+    tz: str,
+    start: Any,
+    end: Any,
+    *,
+    authors: list[str] | None = None,
+    humans_only: bool = False,
 ) -> pd.DataFrame:
     """Filter GitHub lifecycle events by event date and GitHub author, not Git identity."""
     events = github_events(records, kind, tz)
@@ -518,8 +612,11 @@ def filter_events(
 def snapshot_summary(records: pd.DataFrame, coverage: list[dict[str, Any]], kind: str) -> dict[str, Any]:
     """Return all-history snapshot counts, with explicit coverage and null for unavailable totals."""
     available = sum(item["state"] == "available" for item in coverage)
-    counts = {"total": len(records), "open": int((records.state == "open").sum()),
-              "closed": int((records.state == "closed").sum())}
+    counts = {
+        "total": len(records),
+        "open": int((records.state == "open").sum()),
+        "closed": int((records.state == "closed").sum()),
+    }
     if kind == "pulls":
         counts["merged"] = int((records.state == "merged").sum())
     state = "unavailable"

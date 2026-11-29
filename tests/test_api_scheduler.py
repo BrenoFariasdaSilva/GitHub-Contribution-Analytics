@@ -1,4 +1,5 @@
 """Exercise shared API concurrency and rate-limit behavior."""
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from time import sleep
@@ -21,7 +22,7 @@ def test_scheduler_bounds_concurrency():
             with lock:
                 active += 1
                 peak = max(peak, active)
-            sleep(.02)
+            sleep(0.02)
             with lock:
                 active -= 1
 

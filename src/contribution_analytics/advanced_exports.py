@@ -1,4 +1,5 @@
 """Scoped advanced CSV/JSON tables for the CLI, sharing the dashboard's metric functions."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -47,46 +48,87 @@ def full_history_period(commits: pd.DataFrame, metadata: list, tz: str):
     return min(dates), today
 
 
-def advanced_tables(commits: pd.DataFrame, files: pd.DataFrame, loc: pd.DataFrame, metadata: list,
-                    repos: list[str], config: dict, start, end) -> dict[str, pd.DataFrame]:
+def advanced_tables(
+    commits: pd.DataFrame,
+    files: pd.DataFrame,
+    loc: pd.DataFrame,
+    metadata: list,
+    repos: list[str],
+    config: dict,
+    start,
+    end,
+) -> dict[str, pd.DataFrame]:
     """Prepare full-scope tables, with no numeric churn for missing or legacy repositories."""
     tz = str(config["timezone"])
     valid = {item["name"] for item in metadata if item.get("churn_schema") == 2}
     coverage = pd.DataFrame([{"repo": name, "churn_schema_available": name in valid} for name in repos])
-    tables = {"advanced_metric_coverage": coverage,
-              "advanced_metric_scope": pd.DataFrame([{"start": start, "end": end, "timezone": tz,
-                    "contributors": "all", "include_bots": True, "rework_window_days": 21}])}
+    tables = {
+        "advanced_metric_coverage": coverage,
+        "advanced_metric_scope": pd.DataFrame(
+            [
+                {
+                    "start": start,
+                    "end": end,
+                    "timezone": tz,
+                    "contributors": "all",
+                    "include_bots": True,
+                    "rework_window_days": 21,
+                }
+            ]
+        ),
+    }
     if set(repos).issubset(valid) and repos:
         scoped_commits = filter_commits(commits, repos, None, start, end, False, tz)
         scoped_files = matching_file_changes(files, scoped_commits)
         ranked, stats = concentration(churn_by_repository(scoped_commits, loc, repos, start, end, tz))
-        tables.update(normalized_churn=pd.DataFrame([churn_metrics(scoped_commits, loc, start, end, tz)]),
-                      repository_churn=ranked, churn_concentration=pd.DataFrame([stats]),
-                      file_churn=hotspots(scoped_files), module_churn=hotspots(scoped_files, "directory"),
-                      commit_type_churn=churn_by_type(scoped_commits))
+        tables.update(
+            normalized_churn=pd.DataFrame([churn_metrics(scoped_commits, loc, start, end, tz)]),
+            repository_churn=ranked,
+            churn_concentration=pd.DataFrame([stats]),
+            file_churn=hotspots(scoped_files),
+            module_churn=hotspots(scoped_files, "directory"),
+            commit_type_churn=churn_by_type(scoped_commits),
+        )
     else:
         # Overwrite previous reports instead of leaving a stale successful report in place.
-        for key in ("normalized_churn", "repository_churn", "churn_concentration", "file_churn",
-                    "module_churn", "commit_type_churn"):
+        for key in (
+            "normalized_churn",
+            "repository_churn",
+            "churn_concentration",
+            "file_churn",
+            "module_churn",
+            "commit_type_churn",
+        ):
             tables[key] = pd.DataFrame()
     provenance_meta = metadata if config.get("rework_enabled") else []
     events, cohorts, provenance = provenance_data(provenance_meta, repos)
-    tables.update(provenance_coverage=provenance,
-                  historical_loc=historical_sizes(provenance_meta, repos, start, end, tz),
-                  recent_rework=recent_rework(events, provenance, start, end, tz, 21),
-                  cohort_survival=survival_table(events, cohorts, provenance, start, end, tz),
-                  code_half_life=half_life(events, cohorts, provenance, start, end, tz),
-                  file_rework=rework_hotspots(events, start, end, tz, 21, "path"),
-                  module_rework=rework_hotspots(events, start, end, tz, 21, "directory"))
+    tables.update(
+        provenance_coverage=provenance,
+        historical_loc=historical_sizes(provenance_meta, repos, start, end, tz),
+        recent_rework=recent_rework(events, provenance, start, end, tz, 21),
+        cohort_survival=survival_table(events, cohorts, provenance, start, end, tz),
+        code_half_life=half_life(events, cohorts, provenance, start, end, tz),
+        file_rework=rework_hotspots(events, start, end, tz, 21, "path"),
+        module_rework=rework_hotspots(events, start, end, tz, 21, "directory"),
+    )
     deep = metadata if config.get("github_enabled") and config.get("github_deep_enabled") else []
     prs, pr_coverage, bugs, releases = pr_correlations(
-        deep, repos, events, cohorts, provenance, commits, start, end, tz)
+        deep, repos, events, cohorts, provenance, commits, start, end, tz
+    )
     correlations = [{"scope": "All selected repositories", **spearman_size_rework(prs)}]
     correlations.extend({"scope": name, **spearman_size_rework(group)} for name, group in prs.groupby("repo"))
-    tables.update(pr_rework=prs, pr_correlation=pd.DataFrame(correlations), github_deep_coverage=pr_coverage,
-                  bug_issues=bugs, post_release_fixes=releases)
+    tables.update(
+        pr_rework=prs,
+        pr_correlation=pd.DataFrame(correlations),
+        github_deep_coverage=pr_coverage,
+        bug_issues=bugs,
+        post_release_fixes=releases,
+    )
     selected = filter_commits(commits, repos, None, start, end, False, tz)
     research_files = matching_file_changes(files, selected) if {"repo", "sha"}.issubset(files) else files
-    tables.update(research_tables(MetricContext(selected, research_files, loc,
-                                               metadata, repos, config, start, end, history=commits)))
+    tables.update(
+        research_tables(
+            MetricContext(selected, research_files, loc, metadata, repos, config, start, end, history=commits)
+        )
+    )
     return tables

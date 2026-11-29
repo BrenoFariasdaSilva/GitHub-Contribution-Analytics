@@ -1,4 +1,5 @@
 """Co-change relationship tests."""
+
 from types import SimpleNamespace
 
 import pandas as pd

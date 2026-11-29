@@ -158,12 +158,23 @@ def test_make_default_runs_same_pipeline_as_explicit_run() -> None:
     assert "scripts/bootstrap.py serve" in subprocess.check_output(["make", "-n", "serve"], cwd=root, text=True)
 
 
-@pytest.mark.parametrize(("system", "manager", "package"), [
-    ("Linux", "apt-get", "gh"), ("Linux", "dnf", "gh"), ("Linux", "yum", "gh"),
-    ("Linux", "pacman", "github-cli"), ("Linux", "zypper", "gh"), ("Linux", "apk", "github-cli"),
-    ("Darwin", "brew", "gh"), ("Darwin", "port", "gh"), ("Windows", "winget", "GitHub.cli"),
-    ("Windows", "choco", "gh"), ("Windows", "scoop", "gh"), ("FreeBSD", "pkg", "gh"),
-])
+@pytest.mark.parametrize(
+    ("system", "manager", "package"),
+    [
+        ("Linux", "apt-get", "gh"),
+        ("Linux", "dnf", "gh"),
+        ("Linux", "yum", "gh"),
+        ("Linux", "pacman", "github-cli"),
+        ("Linux", "zypper", "gh"),
+        ("Linux", "apk", "github-cli"),
+        ("Darwin", "brew", "gh"),
+        ("Darwin", "port", "gh"),
+        ("Windows", "winget", "GitHub.cli"),
+        ("Windows", "choco", "gh"),
+        ("Windows", "scoop", "gh"),
+        ("FreeBSD", "pkg", "gh"),
+    ],
+)
 def test_gh_installation_manager(monkeypatch, system, manager, package) -> None:
     """Select the actual GitHub CLI package for each supported manager."""
     monkeypatch.setattr(project_setup.shutil, "which", lambda name: name if name == manager else None)
@@ -186,6 +197,7 @@ def test_gh_install_approval_and_verification(monkeypatch) -> None:
         project_setup.ensure_gh()
     monkeypatch.setenv("GH_INSTALL_APPROVED", "1")
     monkeypatch.setattr(project_setup.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0))
+
     def fallback():
         """Simulate a failed managed fallback rather than downloading in the test."""
         raise RuntimeError("not yet usable")

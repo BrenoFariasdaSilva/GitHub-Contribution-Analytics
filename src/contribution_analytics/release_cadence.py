@@ -1,4 +1,5 @@
 """Published release activity, explicitly not deployment telemetry."""
+
 import pandas as pd
 
 
@@ -17,6 +18,8 @@ def release_cadence(ctx) -> pd.DataFrame:
             if ctx.start <= local.date() <= ctx.end:
                 month = local.strftime("%Y-%m")
                 counts[month] = counts.get(month, 0) + 1
-        rows.extend({"repo": item["name"], "month": str(month), "published_releases": counts.get(str(month), 0)}
-                    for month in months)
+        rows.extend(
+            {"repo": item["name"], "month": str(month), "published_releases": counts.get(str(month), 0)}
+            for month in months
+        )
     return pd.DataFrame(rows)

@@ -1,4 +1,5 @@
 """Weighted Kaplan–Meier line survival using grouped removal and censoring counts."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -20,8 +21,9 @@ def estimate(removals: Counter, censored: Counter) -> list[dict]:
         if risk <= 0 or deaths + cens > risk:
             raise ValueError("Inconsistent survival risk set")
         survival *= 1 - deaths / risk
-        rows.append({"age_days": age / 86400, "at_risk": risk, "removed": deaths, "censored": cens,
-                     "survival": survival})
+        rows.append(
+            {"age_days": age / 86400, "at_risk": risk, "removed": deaths, "censored": cens, "survival": survival}
+        )
         risk -= deaths + cens
     return rows
 

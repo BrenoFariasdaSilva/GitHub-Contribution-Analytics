@@ -1,4 +1,5 @@
 """Bounded repository-local temporal co-change relationships."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -29,9 +30,18 @@ def temporal_coupling(ctx, level: str = "path") -> pd.DataFrame:
         for (a, b), n in pairs.most_common():
             if n < 2:
                 continue
-            rows.append({"repo": repo, "file_a": a, "file_b": b, "cochanges": n,
-                         "jaccard": n / (counts[a] + counts[b] - n), "p_b_given_a": n / counts[a],
-                         "p_a_given_b": n / counts[b], "large_commits_excluded": skipped})
+            rows.append(
+                {
+                    "repo": repo,
+                    "file_a": a,
+                    "file_b": b,
+                    "cochanges": n,
+                    "jaccard": n / (counts[a] + counts[b] - n),
+                    "p_b_given_a": n / counts[a],
+                    "p_a_given_b": n / counts[b],
+                    "large_commits_excluded": skipped,
+                }
+            )
     return pd.DataFrame(rows)
 
 

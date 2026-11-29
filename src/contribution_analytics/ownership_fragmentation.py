@@ -1,4 +1,5 @@
 """File-level ownership diversity aggregated without per-file Python group loops."""
+
 import pandas as pd
 
 
@@ -20,7 +21,13 @@ def ownership_fragmentation(ctx) -> pd.DataFrame:
         shares = counts / counts.groupby(level=0).transform("sum")
         diversity = 1 - shares.pow(2).groupby(level=0).sum()
         owners = counts.groupby(level=0).size()
-        rows.append({"repo": item["name"], "files": len(totals), "attributed_lines": int(totals.sum()),
-                     "multi_owner_files_pct": 100 * (owners > 1).mean(),
-                     "weighted_fragmentation": float((diversity * totals).sum() / totals.sum())})
+        rows.append(
+            {
+                "repo": item["name"],
+                "files": len(totals),
+                "attributed_lines": int(totals.sum()),
+                "multi_owner_files_pct": 100 * (owners > 1).mean(),
+                "weighted_fragmentation": float((diversity * totals).sum() / totals.sum()),
+            }
+        )
     return pd.DataFrame(rows)

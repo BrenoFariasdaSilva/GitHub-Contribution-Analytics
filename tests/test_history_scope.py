@@ -1,4 +1,5 @@
 """Synthetic branch history tests."""
+
 import subprocess
 
 from contribution_analytics.git import analyze_repo
@@ -6,6 +7,7 @@ from contribution_analytics.git import analyze_repo
 
 def test_history_scope(tmp_path):
     """A divergent local branch belongs to all_refs but not default_branch."""
+
     def git(*args):
         """Run Git against the fixture."""
         subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)

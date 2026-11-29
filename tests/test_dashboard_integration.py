@@ -1,4 +1,5 @@
 """Render actual Streamlit pages against a synthetic local repository."""
+
 from __future__ import annotations
 
 import shutil
@@ -21,17 +22,24 @@ def test_dashboard_disabled_collectors(tmp_path, monkeypatch):
     shutil.copytree(root / "src", project / "src")
     repository = tmp_path / "repository"
     repository.mkdir()
-    for args in [("init", "-b", "main"), ("config", "user.name", "Ada"),
-                 ("config", "user.email", "ada@example.test")]:
+    for args in [("init", "-b", "main"), ("config", "user.name", "Ada"), ("config", "user.email", "ada@example.test")]:
         subprocess.run(["git", "-C", str(repository), *args], check=True, capture_output=True)
     (repository / "sample.py").write_text("print(1)\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(repository), "add", "."], check=True)
     subprocess.run(["git", "-C", str(repository), "commit", "-m", "feat: init"], check=True, capture_output=True)
-    settings = {"repositories": {"sample": {"path": str(repository)}}, "github_enabled": False,
-                "rework_enabled": False, "timezone": "UTC"}
+    settings = {
+        "repositories": {"sample": {"path": str(repository)}},
+        "github_enabled": False,
+        "rework_enabled": False,
+        "timezone": "UTC",
+    }
     (project / "settings.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
-    subprocess.run([sys.executable, str(project / "main.py"), "analyze", "--repo", "all"],
-                   check=True, cwd=project, capture_output=True)
+    subprocess.run(
+        [sys.executable, str(project / "main.py"), "analyze", "--repo", "all"],
+        check=True,
+        cwd=project,
+        capture_output=True,
+    )
     monkeypatch.setenv("CONTRIBUTION_ANALYTICS_CONFIG", str(project / "settings.yaml"))
     app = testing.AppTest.from_file(str(project / "app.py"), default_timeout=60)
     app.query_params["page"] = "Churn & Rework"

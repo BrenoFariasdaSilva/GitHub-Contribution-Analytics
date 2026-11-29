@@ -1,4 +1,5 @@
 """Content-addressed report groups with atomic individual file replacement."""
+
 from __future__ import annotations
 
 import hashlib
@@ -21,17 +22,31 @@ def file_digest(path: Path) -> str:
 
 def code_version(root: Path) -> str:
     """Invalidate report manifests after any analytics source or dependency declaration changes."""
-    files = sorted([root / "main.py", root / "requirements.txt", *
-                    (root / "src" / "contribution_analytics").rglob("*.py")])
-    return fingerprint([sys.version, pd.__version__,
-                        [(str(path.relative_to(root)), file_digest(path)) for path in files if path.is_file()]])
+    files = sorted(
+        [root / "main.py", root / "requirements.txt", *(root / "src" / "contribution_analytics").rglob("*.py")]
+    )
+    return fingerprint(
+        [
+            sys.version,
+            pd.__version__,
+            [(str(path.relative_to(root)), file_digest(path)) for path in files if path.is_file()],
+        ]
+    )
 
 
 def group_signature(scoped, *policy) -> str:
     """Hash exact data, dtypes, metadata and policy, including observation timestamps."""
     frames = scoped[:3]
-    return fingerprint([[(list(map(str, frame.dtypes)), hashlib.sha256(frame.to_csv(index=False).encode()).hexdigest())
-                         for frame in frames], scoped[3], policy])
+    return fingerprint(
+        [
+            [
+                (list(map(str, frame.dtypes)), hashlib.sha256(frame.to_csv(index=False).encode()).hexdigest())
+                for frame in frames
+            ],
+            scoped[3],
+            policy,
+        ]
+    )
 
 
 def safe_output(output: Path, name: str) -> Path:
@@ -54,8 +69,15 @@ def cached_paths(output: Path, manifest: Path, signature: str) -> list[Path] | N
         return None
 
 
-def export_group(output: Path, manifest: Path, signature: str, produce: Callable[[Path], list[Path]], *,
-                 reuse: bool, progress: Callable[[str], None]) -> list[Path]:
+def export_group(
+    output: Path,
+    manifest: Path,
+    signature: str,
+    produce: Callable[[Path], list[Path]],
+    *,
+    reuse: bool,
+    progress: Callable[[str], None],
+) -> list[Path]:
     """Skip a validated unchanged group; publish changed bytes individually and last commit the manifest."""
     if reuse and (existing := cached_paths(output, manifest, signature)) is not None:
         progress(f"Reused {len(existing)} validated report files; calculation skipped.")

@@ -124,7 +124,6 @@ def ensure_git(*, install: bool = True) -> None:
     print("Git is available")
 
 
-
 def gh_path() -> str | None:
     """Resolve the same managed or system CLI used by analytics."""
     sys.path.insert(0, str(ROOT / "src"))
@@ -139,9 +138,10 @@ def gh_available() -> bool:
         refresh_windows_path()
     executable = gh_path()
     try:
-        return bool(executable and subprocess.run(
-            [executable, "--version"], capture_output=True, check=False, timeout=15
-        ).returncode == 0)
+        return bool(
+            executable
+            and subprocess.run([executable, "--version"], capture_output=True, check=False, timeout=15).returncode == 0
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -160,8 +160,17 @@ def gh_installation_command(system: str | None = None) -> list[str]:
         },
         "Darwin": {"brew": ["brew", "install", "gh"], "port": ["port", "install", "gh"]},
         "Windows": {
-            "winget": ["winget", "install", "--id", "GitHub.cli", "-e", "--source", "winget",
-                       "--accept-package-agreements", "--accept-source-agreements"],
+            "winget": [
+                "winget",
+                "install",
+                "--id",
+                "GitHub.cli",
+                "-e",
+                "--source",
+                "winget",
+                "--accept-package-agreements",
+                "--accept-source-agreements",
+            ],
             "choco": ["choco", "install", "gh", "-y"],
             "scoop": ["scoop", "install", "gh"],
         },
@@ -257,8 +266,20 @@ def main() -> None:
     """Dispatch Git setup, configuration copying, or cache cleanup."""
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "action", choices=["check-git", "install-git", "ensure-git", "check-gh", "install-gh", "ensure-gh",
-                           "ensure-configured-gh", "gh-login", "config", "clean", "run"],
+        "action",
+        choices=[
+            "check-git",
+            "install-git",
+            "ensure-git",
+            "check-gh",
+            "install-gh",
+            "ensure-gh",
+            "ensure-configured-gh",
+            "gh-login",
+            "config",
+            "clean",
+            "run",
+        ],
     )
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -274,9 +295,9 @@ def main() -> None:
         ensure_configured_gh()
     elif args.action == "gh-login":
         ensure_gh()
-        raise SystemExit(subprocess.run(
-            [gh_path() or "gh", "auth", "login", "--hostname", "github.com"], check=False
-        ).returncode)
+        raise SystemExit(
+            subprocess.run([gh_path() or "gh", "auth", "login", "--hostname", "github.com"], check=False).returncode
+        )
     elif args.action == "config":
         destination = ROOT / "settings.yaml"
         if not destination.exists() and not os.environ.get("CONTRIBUTION_ANALYTICS_CONFIG"):

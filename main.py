@@ -97,32 +97,56 @@ def collect_local(name, item, repository, config, cache_key, cache_status, fresh
     """Collect local Git stages independently of network latency."""
     with timed_stage(progress, "Git history and changed files", scope="repo:" + name):
         repo_commits, repo_files, meta = analyze_repo(
-            name, repository, config, cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
-            progress=progress, fresh=fresh)
+            name,
+            repository,
+            config,
+            cache=ROOT / "data" / "cache" / "history" / f"{cache_key}.json",
+            progress=progress,
+            fresh=fresh,
+        )
     meta["source_signature"] = source_signature(item, config)
     if cache_status:
         meta["cache_status"] = cache_status
     with timed_stage(progress, "current tracked lines of code", scope="repo:" + name):
         repo_loc = current_loc(name, repository, config)
     # Share only immutable objects during this run, never across runs or working-tree LOC.
-    reader_context = (BlobReader(repository, max_bytes=32 * 1024 * 1024)
-                      if shareable_blobs(repository) else nullcontext(None))
+    reader_context = (
+        BlobReader(repository, max_bytes=32 * 1024 * 1024) if shareable_blobs(repository) else nullcontext(None)
+    )
     with reader_context as reader:
         with timed_stage(progress, "line provenance and rework", scope="repo:" + name):
             if config["rework_enabled"] and str(cache_status).startswith("stale"):
-                meta["rework"] = {"state": "unavailable",
-                                  "reason": "Remote history is stale; refresh before collecting."}
+                meta["rework"] = {
+                    "state": "unavailable",
+                    "reason": "Remote history is stale; refresh before collecting.",
+                }
             else:
-                meta["rework"] = collect_rework(repository, config, ROOT / "data" / "rework" / f"{cache_key}.json",
-                                                progress=progress, fresh=fresh, reader=reader)
+                meta["rework"] = collect_rework(
+                    repository,
+                    config,
+                    ROOT / "data" / "rework" / f"{cache_key}.json",
+                    progress=progress,
+                    fresh=fresh,
+                    reader=reader,
+                )
         with timed_stage(progress, "code ownership", scope="repo:" + name):
-            meta["ownership"] = collect_ownership(repository, config, ROOT / "data" / "ownership" / f"{cache_key}.json",
-                                                   progress=progress, fresh=fresh, reader=reader)
+            meta["ownership"] = collect_ownership(
+                repository,
+                config,
+                ROOT / "data" / "ownership" / f"{cache_key}.json",
+                progress=progress,
+                fresh=fresh,
+                reader=reader,
+            )
         with timed_stage(progress, "Python static code quality", scope="repo:" + name):
             meta["quality"] = collect_quality(
-                repository, config, progress=progress,
+                repository,
+                config,
+                progress=progress,
                 cache=ROOT / "data" / "cache" / "quality" / f"{cache_key}.json",
-                fresh=fresh, reader=reader)
+                fresh=fresh,
+                reader=reader,
+            )
     return repo_commits, repo_files, repo_loc, meta
 
 
@@ -130,10 +154,17 @@ def collect_workflows(name, snapshot, config, cache_key, auth_scope, fresh, prog
     """Collect retained Actions independently of issue and PR details."""
     with timed_stage(progress, "GitHub Actions", scope="repo:" + name):
         return collect_actions(
-            snapshot, config["github_enabled"] and config["github_actions_enabled"],
-            database=ROOT / "data" / "cache" / "analytics.sqlite3", cache_key=cache_key, auth_scope=auth_scope,
-            incremental=config["github_actions_incremental_enabled"], hours=config["github_full_reconcile_hours"],
-            fresh=fresh, progress=progress, cache_minutes=config.get("github_actions_cache_minutes", 0))
+            snapshot,
+            config["github_enabled"] and config["github_actions_enabled"],
+            database=ROOT / "data" / "cache" / "analytics.sqlite3",
+            cache_key=cache_key,
+            auth_scope=auth_scope,
+            incremental=config["github_actions_incremental_enabled"],
+            hours=config["github_full_reconcile_hours"],
+            fresh=fresh,
+            progress=progress,
+            cache_minutes=config.get("github_actions_cache_minutes", 0),
+        )
 
 
 def collect_network(name, item, repository, config, cache_key, status, auth_scope, fresh, optimized, progress):
@@ -141,35 +172,57 @@ def collect_network(name, item, repository, config, cache_key, status, auth_scop
     identity = resolve_github(item, repository) if status["state"] == "available" else None
     meta = {}
     with ThreadPoolExecutor(max_workers=1) as actions_pool:
-        action_job = actions_pool.submit(collect_workflows, name, {"repository": identity}, config,
-                                         cache_key, auth_scope, fresh, progress)
+        action_job = actions_pool.submit(
+            collect_workflows, name, {"repository": identity}, config, cache_key, auth_scope, fresh, progress
+        )
         with timed_stage(progress, "GitHub issues and pull requests", scope="repo:" + name):
             github_item = {**item, "github": identity or ""}
-            meta["github"] = collect_github(github_item, repository, config, status,
-                                            database=ROOT / "data" / "cache" / "analytics.sqlite3",
-                                            cache_key=cache_key, auth_scope=auth_scope,
-                                            fresh=fresh,
-                                            optimized=optimized and config["github_graphql_batch_size"] > 0)
+            meta["github"] = collect_github(
+                github_item,
+                repository,
+                config,
+                status,
+                database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                cache_key=cache_key,
+                auth_scope=auth_scope,
+                fresh=fresh,
+                optimized=optimized and config["github_graphql_batch_size"] > 0,
+            )
         for kind in ("issues", "pulls"):
             result = meta["github"][kind]
             detail = f"{len(result['records'])} records" if result["state"] == "available" else result["reason"]
             progress(f"GitHub {kind}: {detail}")
         with timed_stage(progress, "deep GitHub PR details, reviews, bugs and releases", scope="repo:" + name):
-            meta["github_deep"] = enrich_github(meta["github"], config["github_deep_enabled"],
-                                                workers=config["github_workers"], progress=progress,
-                                                cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
-                                                cache_hours=config["github_pr_cache_hours"], auth_scope=auth_scope,
-                                                database=ROOT / "data" / "cache" / "analytics.sqlite3",
-                                                batch_size=(0 if fresh and not optimized
-                                                            else config["github_graphql_batch_size"]),
-                                                fresh=fresh)
+            meta["github_deep"] = enrich_github(
+                meta["github"],
+                config["github_deep_enabled"],
+                workers=config["github_workers"],
+                progress=progress,
+                cache=ROOT / "data" / "cache" / "github-pr" / f"{cache_key}.json",
+                cache_hours=config["github_pr_cache_hours"],
+                auth_scope=auth_scope,
+                database=ROOT / "data" / "cache" / "analytics.sqlite3",
+                batch_size=(0 if fresh and not optimized else config["github_graphql_batch_size"]),
+                fresh=fresh,
+            )
         meta["actions"] = action_job.result()
     return meta
 
 
-def analyze_repository(index: int, total: int, name: str, item: dict, config: dict,
-                       status: dict, auth_scope: str | None, fresh: bool, optimized: bool = False,
-                       *, local_pool=None, network_pool=None):
+def analyze_repository(
+    index: int,
+    total: int,
+    name: str,
+    item: dict,
+    config: dict,
+    status: dict,
+    auth_scope: str | None,
+    fresh: bool,
+    optimized: bool = False,
+    *,
+    local_pool=None,
+    network_pool=None,
+):
     """Collect one isolated repository with its own caches and progress prefix."""
     progress = partial(print, f"[{index}/{total}] {name}:", flush=True)
     started = perf_counter()
@@ -193,8 +246,10 @@ def analyze_repository(index: int, total: int, name: str, item: dict, config: di
         repo_commits, repo_files, repo_loc, meta = local_job.result()
         meta.update(network_job.result())
     meta["github_auth_scope"] = auth_scope
-    progress(f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
-             f"finished repository in {perf_counter() - started:.1f}s")
+    progress(
+        f"{len(repo_commits)} unique commits, {len(repo_files)} changed-file records; "
+        f"finished repository in {perf_counter() - started:.1f}s"
+    )
     if PERFORMANCE:
         PERFORMANCE.record("cli", "repository total", perf_counter() - started, scope="repo:" + name)
     return repo_commits, repo_files, repo_loc, meta
@@ -217,29 +272,54 @@ def analyze_repositories(args: argparse.Namespace) -> None:
     if status["state"] == "available":
         open_http(config["github_transport"])
     auth_scope = None
-    if ((config["github_deep_enabled"] and config["github_pr_cache_hours"])
-            or config["github_actions_incremental_enabled"] or config["github_incremental_enabled"]
-            or config["github_conditional_requests"] or config["startup_mode"] == "stale_while_revalidate"
-            ) and status["state"] == "available":
+    if (
+        (config["github_deep_enabled"] and config["github_pr_cache_hours"])
+        or config["github_actions_incremental_enabled"]
+        or config["github_incremental_enabled"]
+        or config["github_conditional_requests"]
+        or config["startup_mode"] == "stale_while_revalidate"
+    ) and status["state"] == "available":
         with timed_stage(partial(print, flush=True), "GitHub cache authentication scope"):
             auth_scope = github_cache_scope()
         if not auth_scope:
             print("GitHub reusable caches disabled for this run: could not verify authenticated identity.", flush=True)
-    configure_http_cache(ROOT / "data" / "cache" / "analytics.sqlite3", auth_scope,
-                         config["github_conditional_requests"], getattr(args, "fresh", False))
-    jobs = [(index, len(selected), name, repositories[name], config, status, auth_scope,
-             getattr(args, "fresh", False), getattr(args, "optimized", False))
-            for index, name in enumerate(selected, 1)]
+    configure_http_cache(
+        ROOT / "data" / "cache" / "analytics.sqlite3",
+        auth_scope,
+        config["github_conditional_requests"],
+        getattr(args, "fresh", False),
+    )
+    jobs = [
+        (
+            index,
+            len(selected),
+            name,
+            repositories[name],
+            config,
+            status,
+            auth_scope,
+            getattr(args, "fresh", False),
+            getattr(args, "optimized", False),
+        )
+        for index, name in enumerate(selected, 1)
+    ]
     weights = repository_weights(ROOT) if config["performance_history_enabled"] else {}
     scheduled = sorted(jobs, key=lambda job: -weights.get(job[2], 0.0))
     workers = min(config["repository_workers"], len(jobs))
-    print(f"Analyzing {len(jobs)} repositories with {workers} worker(s); "
-          f"global API concurrency {config['github_global_max_concurrency']}", flush=True)
-    with (ThreadPoolExecutor(max_workers=min(workers, 4)) as local_pool,
-          ThreadPoolExecutor(max_workers=workers) as network_pool,
-          ThreadPoolExecutor(max_workers=workers) as pool):
-        futures = {job[2]: pool.submit(analyze_repository, *job, local_pool=local_pool, network_pool=network_pool)
-                   for job in scheduled}
+    print(
+        f"Analyzing {len(jobs)} repositories with {workers} worker(s); "
+        f"global API concurrency {config['github_global_max_concurrency']}",
+        flush=True,
+    )
+    with (
+        ThreadPoolExecutor(max_workers=min(workers, 4)) as local_pool,
+        ThreadPoolExecutor(max_workers=workers) as network_pool,
+        ThreadPoolExecutor(max_workers=workers) as pool,
+    ):
+        futures = {
+            job[2]: pool.submit(analyze_repository, *job, local_pool=local_pool, network_pool=network_pool)
+            for job in scheduled
+        }
         # Preserve configuration order; no partially assembled dataset is published on failure.
         results = [futures[job[2]].result() for job in jobs]
     for repo_commits, repo_files, repo_loc, meta in results:
@@ -283,10 +363,19 @@ def export_reports(args: argparse.Namespace) -> None:
     """Generate public-facing exports from the local analysis cache."""
     commits, files, loc, metadata = load_data(ROOT / "data" / "processed")
     config = settings(args)
-    if any((item.get("history_scope", "all_refs") != config["history_scope"]
-        or item.get("file_classification", classification_signature({"exclude_dirs": config["exclude_dirs"],
-                    "exclude_files": config["exclude_files"]})) != classification_signature(config))
-       for item in metadata):
+    if any(
+        (
+            item.get("history_scope", "all_refs") != config["history_scope"]
+            or item.get(
+                "file_classification",
+                classification_signature(
+                    {"exclude_dirs": config["exclude_dirs"], "exclude_files": config["exclude_files"]}
+                ),
+            )
+            != classification_signature(config)
+        )
+        for item in metadata
+    ):
         raise RuntimeError("History/file scope changed; analyze all repositories before exporting.")
     identity = branding(args)
     paths = []
@@ -305,23 +394,42 @@ def export_reports(args: argparse.Namespace) -> None:
         key = hashlib.sha256(str(output).encode()).hexdigest()
         signature = group_signature(scoped, version, identity.title, identity.slug, config, str(start), str(end))
         with timed_stage(progress, "standard reports", scope="tab:" + str(tab)):
-            paths.extend(export_group(
-                output, manifests / f"{key}-standard.json", signature,
-                lambda folder: export_all(ROOT, *scoped, identity, str(config["timezone"]), output_dir=folder,
-                                          github_enabled=config["github_enabled"], repositories=repositories),
-                reuse=reuse, progress=progress,
-            ))
+            paths.extend(
+                export_group(
+                    output,
+                    manifests / f"{key}-standard.json",
+                    signature,
+                    lambda folder: export_all(
+                        ROOT,
+                        *scoped,
+                        identity,
+                        str(config["timezone"]),
+                        output_dir=folder,
+                        github_enabled=config["github_enabled"],
+                        repositories=repositories,
+                    ),
+                    reuse=reuse,
+                    progress=progress,
+                )
+            )
         with timed_stage(progress, "advanced metrics and reports", scope="tab:" + str(tab)):
-            paths.extend(export_group(
-                output, manifests / f"{key}-advanced.json", signature,
-                lambda folder: export_tables(folder, advanced_tables(*scoped, repositories, config, start, end)),
-                reuse=reuse, progress=progress,
-            ))
+            paths.extend(
+                export_group(
+                    output,
+                    manifests / f"{key}-advanced.json",
+                    signature,
+                    lambda folder: export_tables(folder, advanced_tables(*scoped, repositories, config, start, end)),
+                    reuse=reuse,
+                    progress=progress,
+                )
+            )
         progress(f"finished tab in {perf_counter() - started:.1f}s")
         return paths
 
-    jobs = [(index, tab, repositories, scope_data(commits, files, loc, metadata, repositories))
-            for index, (tab, repositories) in enumerate(tabs.items(), 1)]
+    jobs = [
+        (index, tab, repositories, scope_data(commits, files, loc, metadata, repositories))
+        for index, (tab, repositories) in enumerate(tabs.items(), 1)
+    ]
     with ThreadPoolExecutor(max_workers=min(2, len(jobs))) as pool:
         futures = [pool.submit(export_tab, *job) for job in jobs]
         for future in futures:
@@ -330,15 +438,35 @@ def export_reports(args: argparse.Namespace) -> None:
         progress = partial(print, flush=True)
         with timed_stage(progress, "cross-project comparison exports"):
             signature = group_signature((commits, files, loc, metadata), version, config, str(start), str(end))
-            paths.extend(export_group(
-                ROOT / "exports" / "comparison", manifests / "comparison.json", signature,
-                lambda folder: export_tables(folder, {"project_comparison": compare_tabs(
-                    tabs, commits, loc, metadata, start, end, False, str(config["timezone"]),
-                    rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"]),
-                    "project_overlap": project_overlap(tabs, commits, metadata, start, end, False,
-                                                       str(config["timezone"]))}),
-                reuse=reuse, progress=progress,
-            ))
+            paths.extend(
+                export_group(
+                    ROOT / "exports" / "comparison",
+                    manifests / "comparison.json",
+                    signature,
+                    lambda folder: export_tables(
+                        folder,
+                        {
+                            "project_comparison": compare_tabs(
+                                tabs,
+                                commits,
+                                loc,
+                                metadata,
+                                start,
+                                end,
+                                False,
+                                str(config["timezone"]),
+                                rework_enabled=config["rework_enabled"],
+                                github_enabled=config["github_enabled"],
+                            ),
+                            "project_overlap": project_overlap(
+                                tabs, commits, metadata, start, end, False, str(config["timezone"])
+                            ),
+                        },
+                    ),
+                    reuse=reuse,
+                    progress=progress,
+                )
+            )
     print(f"Available {len(paths)} exports (generated or reused)")
 
 

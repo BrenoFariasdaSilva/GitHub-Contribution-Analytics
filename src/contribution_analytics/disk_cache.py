@@ -1,4 +1,5 @@
 """Local, versioned JSON cache helpers; never deserialize executable data."""
+
 from __future__ import annotations
 
 import hashlib
@@ -33,8 +34,9 @@ def write_json(path: Path, payload: dict) -> bool:
     temp = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                         prefix=path.name + ".", delete=False) as handle:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", delete=False
+        ) as handle:
             temp = Path(handle.name)
             json.dump(payload, handle, separators=(",", ":"))
         os.replace(temp, path)
