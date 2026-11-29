@@ -368,6 +368,26 @@ def graphql_population(identity: str, kind: str) -> list[dict]:
     return records
 
 
+def merge_changed_records(previous: list[dict], changed: list[dict]) -> list[dict]:
+    """Apply repository-number/immutable-ID replacement in linear time before sorting."""
+    by_number = {row["number"]: row for row in previous}
+    by_id: dict[int, set[int]] = {}
+    for number, row in by_number.items():
+        by_id.setdefault(row["id"], set()).add(number)
+    for row in changed:
+        number, identity = row["number"], row["id"]
+        # Remove old numbers for this ID (e.g. a transferred issue).
+        for old_number in by_id.pop(identity, set()):
+            by_number.pop(old_number, None)
+        # A different ID may already occupy the incoming number.
+        replaced = by_number.get(number)
+        if replaced is not None:
+            by_id[replaced["id"]].discard(number)
+        by_number[number] = row
+        by_id.setdefault(identity, set()).add(number)
+    return [by_number[number] for number in sorted(by_number)]
+
+
 def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncCache, *,
                      optimized: bool = False) -> dict:
     """Reconcile complete populations periodically and merge bounded update windows between them."""
@@ -383,13 +403,7 @@ def synchronize_kind(identity: str, kind: str, patterns: list[str], cache: SyncC
             changed = normalize_records(rows, kind, patterns)
             if not valid_sync_rows(changed):
                 raise ValueError("Incomplete incremental identity fields")
-            records_by_number = {row["number"]: row for row in previous["records"]}
-            # A transferred or replaced issue can change its repository-local number.
-            for row in changed:
-                records_by_number = {n: old for n, old in records_by_number.items()
-                                     if old["id"] != row["id"] or n == row["number"]}
-                records_by_number[row["number"]] = row
-            records = [records_by_number[n] for n in sorted(records_by_number)]
+            records = merge_changed_records(previous["records"], changed)
             cache.save(records, previous)
             return {"state": "available", "reason": "Incremental API snapshot; deletions/older changes "
                     "reconciled periodically.", "records": records, "full_reconciled_at": previous["full_at"]}
