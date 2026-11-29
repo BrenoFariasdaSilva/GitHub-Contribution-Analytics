@@ -20,6 +20,11 @@ Explore repository activity, contributor patterns, code churn and survival, file
 
 ![GitHub Code Size in Bytes](https://img.shields.io/github/languages/code-size/BrenoFariasdaSilva/GitHub-Contribution-Analytics)
 ![GitHub Commits](https://img.shields.io/github/commit-activity/t/BrenoFariasdaSilva/GitHub-Contribution-Analytics/main)
+![Analysis](https://img.shields.io/badge/Analysis-Git%20History-30363d)
+[![Tests and quality checks](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
+[![Combined coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fcoverage.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
+[![Statement coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fstatements.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
+[![Branch coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fbranches.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
 ![GitHub Last Commit](https://img.shields.io/github/last-commit/BrenoFariasdaSilva/GitHub-Contribution-Analytics)
 ![GitHub Forks](https://img.shields.io/github/forks/BrenoFariasdaSilva/GitHub-Contribution-Analytics)
 ![GitHub Language Count](https://img.shields.io/github/languages/count/BrenoFariasdaSilva/GitHub-Contribution-Analytics)
@@ -36,11 +41,7 @@ Explore repository activity, contributor patterns, code churn and survival, file
 [![Merged PRs](https://img.shields.io/github/issues-search/BrenoFariasdaSilva/GitHub-Contribution-Analytics?query=is%3Apr%20is%3Amerged&label=merged%20PRs&color=blue)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/pulls?q=is%3Apr+is%3Amerged)
 ![Language](https://img.shields.io/badge/Language-Python-3776AB)
 ![UI](https://img.shields.io/badge/UI-Streamlit-ff4b4b)
-![Analysis](https://img.shields.io/badge/Analysis-Git%20History-30363d)
-[![Tests and quality checks](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
-[![Combined coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fcoverage.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
-[![Statement coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fstatements.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
-[![Branch coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrenoFariasdaSilva%2FGitHub-Contribution-Analytics%2Fcoverage-badges%2Fbranches.json)](https://github.com/BrenoFariasdaSilva/GitHub-Contribution-Analytics/actions/workflows/ci.yml)
+
 ![Repobeats Statistics](https://repobeats.axiom.co/api/embed/1baf2fdc789267d25b7a24b9755164ef7dc772e4.svg)
 
 </div>
