@@ -25,7 +25,7 @@ def test_incremental_history(tmp_path, scope):
     path.write_text("a = 1\nb = 2\n")
     git(repo, "add", ".")
     git(repo, "commit", "-m", "feat: first")
-    config = dict(history_scope=scope, exclude_dirs=[], exclude_files=[], aliases={}, bot_patterns=[])
+    config = {"history_scope": scope, "exclude_dirs": [], "exclude_files": [], "aliases": {}, "bot_patterns": []}
     cache = tmp_path / "numstat.json"
     messages = []
 

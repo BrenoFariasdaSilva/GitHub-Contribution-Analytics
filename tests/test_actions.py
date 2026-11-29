@@ -12,16 +12,16 @@ def test_actions_collection(monkeypatch):
     def fixture(*args, **kwargs):
         """Return two completed runs with different conclusions."""
         return [
-            dict(
-                id=i,
-                workflow_id=5,
-                status="completed",
-                conclusion=conclusion,
-                run_attempt=i,
-                created_at="2025-01-01T00:00:00Z",
-                run_started_at="2025-01-01T00:01:00Z",
-                updated_at="2025-01-01T00:05:00Z",
-            )
+            {
+                "id": i,
+                "workflow_id": 5,
+                "status": "completed",
+                "conclusion": conclusion,
+                "run_attempt": i,
+                "created_at": "2025-01-01T00:00:00Z",
+                "run_started_at": "2025-01-01T00:01:00Z",
+                "updated_at": "2025-01-01T00:05:00Z",
+            }
             for i, conclusion in [(1, "success"), (2, "cancelled")]
         ]
 
@@ -47,16 +47,16 @@ def test_incremental_actions_replaces_recent_and_keeps_old(tmp_path, monkeypatch
     def run(run_id, days, status="completed", attempt=1):
         """Construct a retained API run."""
         stamp = (now - timedelta(days=days)).isoformat()
-        return dict(
-            id=run_id,
-            workflow_id=2,
-            status=status,
-            conclusion="success",
-            run_attempt=attempt,
-            created_at=stamp,
-            run_started_at=stamp,
-            updated_at=stamp,
-        )
+        return {
+            "id": run_id,
+            "workflow_id": 2,
+            "status": status,
+            "conclusion": "success",
+            "run_attempt": attempt,
+            "created_at": stamp,
+            "run_started_at": stamp,
+            "updated_at": stamp,
+        }
 
     first = [run(1, 60), run(2, 50, "in_progress"), run(3, 1), run(4, 1)]
     calls = []
@@ -68,7 +68,7 @@ def test_incremental_actions_replaces_recent_and_keeps_old(tmp_path, monkeypatch
 
     monkeypatch.setattr(actions, "api_pages", pages)
     monkeypatch.setattr(actions, "api_object", lambda _: run(2, 50))
-    opts = dict(database=tmp_path / "cache.sqlite3", auth_scope="scope", incremental=True)
+    opts = {"database": tmp_path / "cache.sqlite3", "auth_scope": "scope", "incremental": True}
     snap = {"repository": "org/repo"}
     assert len(actions.collect_actions(snap, True, **opts)["records"]) == 4
     result = actions.collect_actions(snap, True, **opts)

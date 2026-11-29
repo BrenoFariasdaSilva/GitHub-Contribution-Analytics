@@ -31,7 +31,7 @@ def test_quality_blob_cache(tmp_path, monkeypatch):
     (repo / "b.py").write_text("def b():\n    return 2\n")
     git("add", ".")
     git("commit", "-m", "root")
-    config = dict(code_quality_enabled=True, exclude_dirs=[], exclude_files=[])
+    config = {"code_quality_enabled": True, "exclude_dirs": [], "exclude_files": []}
     cache = tmp_path / "quality.json"
     original = code_quality.python_complexity
     calls = []

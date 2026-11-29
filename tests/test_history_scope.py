@@ -18,7 +18,7 @@ def test_history_scope(tmp_path):
     git("commit", "--allow-empty", "-m", "root")
     git("checkout", "-b", "experiment")
     git("commit", "--allow-empty", "-m", "experiment")
-    config = dict(exclude_dirs=[], exclude_files=[], aliases={}, bot_patterns=[])
+    config = {"exclude_dirs": [], "exclude_files": [], "aliases": {}, "bot_patterns": []}
     assert len(analyze_repo("r", tmp_path, config)[0]) == 2
     config["history_scope"] = "default_branch"
     assert len(analyze_repo("r", tmp_path, config)[0]) == 1

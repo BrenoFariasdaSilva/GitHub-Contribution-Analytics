@@ -9,24 +9,24 @@ from contribution_analytics.lifecycle import issue_lifecycle
 def test_issue_lifecycle():
     """A closed issue contributes to duration; open age uses the collection timestamp."""
     records = [
-        dict(
-            number=1,
-            author="a",
-            is_bot=False,
-            state="closed",
-            created_at="2025-01-01T00:00:00Z",
-            closed_at="2025-01-03T00:00:00Z",
-            merged_at=None,
-        ),
-        dict(
-            number=2,
-            author="a",
-            is_bot=False,
-            state="open",
-            created_at="2025-01-02T00:00:00Z",
-            closed_at=None,
-            merged_at=None,
-        ),
+        {
+            "number": 1,
+            "author": "a",
+            "is_bot": False,
+            "state": "closed",
+            "created_at": "2025-01-01T00:00:00Z",
+            "closed_at": "2025-01-03T00:00:00Z",
+            "merged_at": None,
+        },
+        {
+            "number": 2,
+            "author": "a",
+            "is_bot": False,
+            "state": "open",
+            "created_at": "2025-01-02T00:00:00Z",
+            "closed_at": None,
+            "merged_at": None,
+        },
     ]
     ctx = SimpleNamespace(
         metadata=[
@@ -52,7 +52,7 @@ def test_pr_review_lifecycle():
     """A failed review collection is not classified as an unreviewed merge."""
     from contribution_analytics.lifecycle import pr_review_lifecycle
 
-    rows = [dict(number=1, merged_at="2025-01-02T00:00:00Z", review_state="unavailable", additions=1, deletions=1)]
+    rows = [{"number": 1, "merged_at": "2025-01-02T00:00:00Z", "review_state": "unavailable", "additions": 1, "deletions": 1}]
     ctx = SimpleNamespace(
         metadata=[{"name": "r", "github_deep": {"state": "available", "pulls": rows}}],
         repositories=["r"],

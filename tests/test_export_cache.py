@@ -16,7 +16,7 @@ def test_report_group_cache(tmp_path):
             path.write_text("same", encoding="utf-8")
         return paths
 
-    opts = dict(reuse=True, progress=lambda _: None)
+    opts = {"reuse": True, "progress": lambda _: None}
     paths = export_group(output, manifest, "v1", produce, **opts)
     stamp = paths[0].stat().st_mtime_ns
     assert export_group(output, manifest, "v1", produce, **opts) == paths

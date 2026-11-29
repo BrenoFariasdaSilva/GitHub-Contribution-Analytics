@@ -41,7 +41,7 @@ def kaplan_meier(ctx) -> pd.DataFrame:
         selected = cohorts[(cohorts.repo == repo) & cohorts["at"].between(lower, cutoff)]
         observed = events[(events.repo == repo) & (events["at"] <= cutoff)]
         removals, censored = Counter(), Counter()
-        by_origin = {key: group for key, group in observed.groupby("origin")}
+        by_origin = dict(tuple(observed.groupby("origin")))
         for cohort in selected.to_dict("records"):
             lost = 0
             for event in by_origin.get(cohort["sha"], pd.DataFrame()).to_dict("records"):

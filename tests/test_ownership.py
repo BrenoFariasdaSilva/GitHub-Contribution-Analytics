@@ -16,7 +16,7 @@ def test_committed_ownership(tmp_path):
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True)
     path.write_text("x = 2\ny = 3\n", encoding="utf-8")
-    config = dict(ownership_enabled=True, aliases={}, exclude_dirs=[], exclude_files=[])
+    config = {"ownership_enabled": True, "aliases": {}, "exclude_dirs": [], "exclude_files": []}
     cache = tmp_path / "ownership.json"
     result = collect_ownership(repo, config, cache)
     assert result["state"] == "available"
@@ -46,7 +46,7 @@ def test_incremental_blame_linear_history_and_merge(tmp_path, monkeypatch):
     (repo / "b.py").write_text("b = 1\n")
     git("add", ".")
     git("commit", "-m", "initial")
-    config = dict(ownership_enabled=True, aliases={}, exclude_dirs=[], exclude_files=[])
+    config = {"ownership_enabled": True, "aliases": {}, "exclude_dirs": [], "exclude_files": []}
     cache = tmp_path / "cache.json"
     if not git_policy(repo, ownership.run_git):
         import pytest

@@ -21,15 +21,15 @@ from contribution_analytics.workspaces import tab_export_dir
 
 def record(number, created, closed=None, merged=None, bot=False):
     """Construct a normalized cached record with optional lifecycle timestamps."""
-    return dict(
-        number=number,
-        author="ci[bot]" if bot else "alice",
-        is_bot=bot,
-        state="merged" if merged else "closed" if closed else "open",
-        created_at=created,
-        closed_at=closed,
-        merged_at=merged,
-    )
+    return {
+        "number": number,
+        "author": "ci[bot]" if bot else "alice",
+        "is_bot": bot,
+        "state": "merged" if merged else "closed" if closed else "open",
+        "created_at": created,
+        "closed_at": closed,
+        "merged_at": merged,
+    }
 
 
 @pytest.mark.parametrize("kind,calculate", [("issues", issue_lifecycle), ("pulls", pr_lifecycle)])

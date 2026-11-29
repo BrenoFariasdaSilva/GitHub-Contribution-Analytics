@@ -43,7 +43,7 @@ def test_reuse_new_and_updated_prs(tmp_path, monkeypatch):
 
     monkeypatch.setattr(correlation, "api_object", details)
     monkeypatch.setattr(correlation, "api_pages", pages)
-    config = dict(cache=tmp_path / "pulls.json", cache_hours=72, auth_scope="account-token")
+    config = {"cache": tmp_path / "pulls.json", "cache_hours": 72, "auth_scope": "account-token"}
     first = correlation.enrich_github(snapshot(), True, **config)
     assert len(calls) == 6
     calls.clear()

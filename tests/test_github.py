@@ -255,7 +255,7 @@ def test_incremental_snapshots(tmp_path, monkeypatch):
 
     monkeypatch.setattr(github, "api_pages", pages)
     monkeypatch.setattr(github, "changed_pulls", lambda *_: [updated])
-    opts = dict(database=tmp_path / "cache.sqlite3", auth_scope="scope")
+    opts = {"database": tmp_path / "cache.sqlite3", "auth_scope": "scope"}
     config = {"github_incremental_enabled": True}
     args = ({"github": "Org/Repo"}, tmp_path, config, AUTH)
     initial = github.collect_github(*args, **opts)
