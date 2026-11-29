@@ -10,3 +10,8 @@ def test_dashboard_metric_keys_exist_and_are_unique():
         assert dashboard.metrics
         assert set(dashboard.metrics) <= known
         assert len(set(dashboard.metrics)) == len(dashboard.metrics)
+
+
+def test_engineering_knowledge_risk_page():
+    """Verify engineering knowledge risk page."""
+    assert 'Engineering Knowledge Risk' in DASHBOARDS

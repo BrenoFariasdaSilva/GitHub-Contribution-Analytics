@@ -10,4 +10,17 @@ class Dashboard:
     metrics: tuple[str, ...]
 
 
-DASHBOARDS: dict[str, Dashboard] = {}
+DASHBOARDS: dict[str, Dashboard] = {
+    'Engineering Knowledge Risk': Dashboard(
+        'Current committed ownership and selected historical specialization are different populations. '
+        'Bus factor is a line-attribution proxy, not evidence of individual expertise or personnel '
+        'risk. ',
+        (
+            'bus_factor',
+            'ownership_fragmentation',
+            'ownership_distribution',
+            'ownership_files',
+            'contributor_specialization',
+        ),
+    ),
+}
