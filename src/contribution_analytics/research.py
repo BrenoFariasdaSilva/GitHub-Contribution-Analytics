@@ -22,6 +22,7 @@ from contribution_analytics.kaplan_meier import kaplan_meier
 from contribution_analytics.lifecycle import issue_lifecycle, pr_lifecycle, pr_review_lifecycle
 from contribution_analytics.ownership import ownership_files, ownership_rows
 from contribution_analytics.ownership_fragmentation import ownership_fragmentation
+from contribution_analytics.pr_size_merge_latency import pr_size_merge_latency
 from contribution_analytics.process_control import process_control
 from contribution_analytics.reviewer_concentration import reviewer_concentration
 
@@ -64,6 +65,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('pr_size_merge_latency', 'PR size versus merge latency', 'Pull Requests',
+               'Per-PR churn and elapsed hours from creation to merge; repository Spearman rank association.',
+               'Merged PRs in selected dates with measured size; bot filter on PR authors; Git author '
+               'selection ignored.', pr_size_merge_latency,
+               requires=('github_enabled', 'github_deep_enabled'), source='GitHub',
+               coverage_key='github_deep', chart=('churn', 'latency_hours')),
     MetricSpec('process_control', 'Statistical process control', 'Churn & Rework',
                'Weekly ordinary churn versus trailing eight complete weeks mean plus/minus three sample SD.',
                'Monday–Sunday full weeks, including zero weeks; descriptive signal, not calibrated control '
