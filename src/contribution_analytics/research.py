@@ -9,6 +9,7 @@ import pandas as pd
 
 from contribution_analytics.actions import action_metrics
 from contribution_analytics.anomalies import churn_anomalies
+from contribution_analytics.backlog_forecast import backlog_forecast
 from contribution_analytics.bus_factor import bus_factor
 from contribution_analytics.change_size import change_sizes
 from contribution_analytics.code_quality import quality_functions, quality_summary
@@ -62,6 +63,12 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('backlog_forecast', 'Issue backlog forecasting', 'Issues',
+               'Four-week nonnegative projection from average net issue openings over eight complete weeks.',
+               'Latest closure snapshot reconstruction, not a reopen timeline; bot filter on issue authors; no '
+               'CI.', backlog_forecast,
+               requires=('github_enabled',), source='GitHub',
+               coverage_key='github.issues', chart=('forecast_date', 'projected_backlog')),
     MetricSpec('reviewer_concentration', 'Reviewer workload concentration', 'Collaboration',
                'HHI and per-reviewer share of distinct reviewer/merged-PR pairs; excludes self-review.',
                'Merged PRs in period; bot filter applies to PR authors; Git contributor selection ignored.',
