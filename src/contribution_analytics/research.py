@@ -16,6 +16,7 @@ from contribution_analytics.code_age_distribution import code_age_distribution
 from contribution_analytics.code_quality import quality_functions, quality_summary
 from contribution_analytics.collaboration import review_network, shared_files
 from contribution_analytics.contributor_lifecycle import contributor_lifecycle
+from contribution_analytics.contributor_specialization import contributor_specialization
 from contribution_analytics.coupling import module_coupling, temporal_coupling
 from contribution_analytics.feature_status import missing_settings
 from contribution_analytics.file_classification import classified_loc
@@ -67,6 +68,13 @@ class MetricSpec:
 
 
 SPECS: tuple[MetricSpec, ...] = (
+    MetricSpec('contributor_specialization', 'Contributor specialization', 'Contributor Insights',
+               'HHI of distinct ordinary commit-directory touches, with dominant directory and effective '
+               'directory count.',
+               'Selected Git file changes; each directory touched in a commit counts once; no expertise '
+               'inference.', contributor_specialization,
+               requires=(), source='Git',
+               coverage_key=None, chart=('contributor', 'hhi')),
     MetricSpec('code_age_distribution', 'Code age distribution', 'Code Evolution',
                'Surviving first-parent introduced lines grouped by age at selected end or observation cutoff.',
                'All introduction cohorts before cutoff; ignores selected start, contributor and bot filters.',
