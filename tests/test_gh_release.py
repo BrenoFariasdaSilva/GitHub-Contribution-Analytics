@@ -100,7 +100,9 @@ def test_release_install_is_atomic_and_checks_version(tmp_path, monkeypatch):
     assert destination.read_bytes() == payload
 
 
-@pytest.mark.parametrize("url", ["http://github.com/a", "file:///tmp/a", "https://user:pass@github.com/a"])
+@pytest.mark.parametrize(
+    "url", ["http://github.com/a", "file:///tmp/a", "https://user:pass@github.com/a", "https://@github.com/a"]
+)
 def test_download_rejects_unsafe_destination(url, monkeypatch):
     """Reject unsafe input before constructing an opener or making a request."""
     monkeypatch.setattr(gh_release, "build_opener", lambda *_: pytest.fail("Unexpected network access"))

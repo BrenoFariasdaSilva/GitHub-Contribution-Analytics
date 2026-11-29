@@ -48,7 +48,7 @@ def release_asset(system: str, machine: str, version: str) -> str:
 def require_https(url: str) -> None:
     """Reject non-HTTPS destinations and embedded credentials before opening a URL."""
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
         raise RuntimeError("GitHub CLI downloads require HTTPS without embedded credentials")
 
 
