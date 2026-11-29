@@ -156,3 +156,34 @@ def test_contributor_ranking_is_deterministic() -> None:
     assert ranking.contributor.tolist() == ["Zoe", "Ana", "Beto"]
     assert ranking.commits.tolist() == [2, 1, 1]
     assert round(ranking.share_percent.sum(), 5) == 100
+
+
+def test_empty_analytics_and_commit_intervals():
+    """Empty views keep stable schemas; commit intervals sort and ignore invalid timestamps."""
+    from contribution_analytics.analytics import commit_intervals
+
+    empty = pd.DataFrame()
+    assert localized_timestamps(empty, "UTC").empty
+    assert activity_by_period(empty, "UTC").empty
+    assert commit_timing(empty, "UTC").empty
+    assert contributor_ranking(empty).empty
+    commits = pd.DataFrame({"author_date": ["2026-01-02T00:00:00Z", "invalid", "2026-01-01T00:00:00Z"]})
+    assert commit_intervals(commits).tolist() == [24.0]
+
+
+def test_merge_activity_does_not_double_count_churn():
+    """Merge commits contribute activity but never add duplicated churn."""
+    commits = pd.DataFrame(
+        {
+            "sha": ["a", "b"],
+            "contributor": ["Alice", "Bob"],
+            "author_date": pd.to_datetime(["2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z"]),
+            "additions": [4, 100],
+            "deletions": [1, 100],
+            "is_merge": [False, True],
+        }
+    )
+    result = activity_by_period(commits, "UTC").iloc[0]
+    assert result.commits == 2
+    assert result.churn == 5
+    assert result.net_changes == 3
