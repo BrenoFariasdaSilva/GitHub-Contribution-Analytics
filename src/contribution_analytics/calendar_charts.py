@@ -9,7 +9,6 @@ from plotly.subplots import make_subplots
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
-
 CALENDAR_COLORS = {
     "plotly_dark": ("#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"),
     "plotly_white": ("#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"),
@@ -102,7 +101,7 @@ def contribution_calendar(
              "showarrow": False, "xanchor": "left", "font": {"size": 11}},
             {"xref": "paper", "yref": "paper", "x": 1, "y": -0.23,
              "text": "Less &nbsp;" + " ".join(
-                 f'<span style="color:{color}">■</span>' for color in CALENDAR_COLORS[theme]
+                 f'<span style="color:{color};font-size:17px">■</span>' for color in CALENDAR_COLORS[theme]
              ) + "&nbsp; More", "showarrow": False, "xanchor": "right", "font": {"size": 13},
              "hovertext": "Commit counts: " + ", ".join(bands)},
         ],
