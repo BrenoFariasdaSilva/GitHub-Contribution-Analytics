@@ -83,7 +83,7 @@ def test_saturated_window_splits_before_retrieving_all_pages(monkeypatch):
     from datetime import datetime, timedelta
     from urllib.parse import parse_qs, urlsplit
 
-    from contribution_analytics.http_client import WorkflowWindowSaturated
+    from contribution_analytics.http_client import WorkflowWindowSaturatedError
 
     now = datetime(2025, 1, 2, tzinfo=UTC)
     calls = []
@@ -94,7 +94,7 @@ def test_saturated_window_splits_before_retrieving_all_pages(monkeypatch):
         start, end = map(datetime.fromisoformat, bounds)
         calls.append((start, end))
         if end - start > timedelta(hours=12):
-            raise WorkflowWindowSaturated("cap")
+            raise WorkflowWindowSaturatedError("cap")
         return [{"id": int(start.timestamp())}]
 
     monkeypatch.setattr(actions, "api_pages", pages)

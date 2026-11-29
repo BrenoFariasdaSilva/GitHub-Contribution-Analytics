@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 import pandas as pd
 
 from contribution_analytics.github import api_object, api_pages, timestamp
-from contribution_analytics.http_client import WorkflowWindowSaturated
+from contribution_analytics.http_client import WorkflowWindowSaturatedError
 from contribution_analytics.synchronization import SyncCache
 
 
@@ -42,7 +42,7 @@ def action_window(identity: str, start: datetime, end: datetime, *, parallel: bo
         rows = api_pages(f"repos/{identity}/actions/runs?{query}", jq=".workflow_runs")
         if len(rows) < 1000:
             return rows
-    except WorkflowWindowSaturated:
+    except WorkflowWindowSaturatedError:
         pass  # Split before fetching up to 1000 results that cannot establish completeness.
     seconds = int((end - start).total_seconds())
     if seconds < 2:

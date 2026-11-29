@@ -25,8 +25,12 @@ def safe_url(endpoint: str) -> str:
     return url
 
 
-class WorkflowWindowSaturated(ValueError):
+class WorkflowWindowSaturatedError(ValueError):
     """A filtered workflow range must be split before complete pagination."""
+
+
+# Compatibility alias for existing callers.
+WorkflowWindowSaturated = WorkflowWindowSaturatedError
 
 
 class GitHubHTTP:
@@ -194,7 +198,7 @@ class GitHubHTTP:
             return self.pages(endpoint, ".workflow_runs")
         pages = (total + size - 1) // size
         if "created" in query and total >= 1000:
-            raise WorkflowWindowSaturated("Filtered workflow window exceeds the API result cap")
+            raise WorkflowWindowSaturatedError("Filtered workflow window exceeds the API result cap")
         if not following and total == len(rows):
             return rows
         if not following or len(rows) != size or pages > 10000:
