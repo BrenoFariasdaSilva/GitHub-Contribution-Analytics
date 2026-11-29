@@ -1,6 +1,7 @@
 """Bounded-freshness cache for mutable merged PR details and review observations."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -24,21 +25,37 @@ class PullCache:
         self.hours = hours
         self.saved = read_cache(self.path, self.signature) if not fresh else {}
         self.records: dict = {}
+        self.misses: Counter[str] = Counter()
+        self.disabled_reason = ("fresh refresh" if fresh else "cache disabled" if not hours else
+                                "authentication scope unavailable" if not auth_scope else None)
 
     def get(self, pr: dict, now: datetime) -> dict | None:
         """Return an unchanged, unexpired complete PR measurement or a cache miss."""
         key = revision(pr)
         item = self.saved.get(str(pr["number"]))
-        if key is None or not isinstance(item, dict) or item.get("revision") != key:
+        if self.disabled_reason:
+            self.misses[self.disabled_reason] += 1
+            return None
+        if key is None:
+            self.misses["missing PR revision"] += 1
+            return None
+        if not isinstance(item, dict):
+            self.misses["no compatible entry"] += 1
+            return None
+        if item.get("revision") != key:
+            self.misses["revision changed"] += 1
             return None
         try:
             row = item["row"]
             if not complete(row):
+                self.misses["incomplete observation"] += 1
                 return None
             observed = datetime.fromisoformat(row["detail_collected_at"])
             if not timedelta(0) <= now - observed < timedelta(hours=self.hours):
+                self.misses["expired observation"] += 1
                 return None
         except (KeyError, TypeError, ValueError):
+            self.misses["invalid observation"] += 1
             return None
         self.records[str(pr["number"])] = item
         return row.copy()
@@ -48,6 +65,10 @@ class PullCache:
         key = revision(pr)
         if self.path is not None and key is not None and complete(row):
             self.records[str(pr["number"])] = {"revision": key, "row": row}
+
+    def checkpoint(self) -> bool:
+        """Retain unvisited entries during an interrupted refresh, without publishing metrics."""
+        return write_cache(self.path, self.signature, {**self.saved, **self.records})
 
     def save(self) -> bool:
         """Prune removed or inaccessible PRs and persist successful current observations."""

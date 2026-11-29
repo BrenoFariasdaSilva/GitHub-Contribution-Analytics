@@ -97,10 +97,15 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
     hits = len(results)
     if progress:
         progress(f"{expected} merged PRs; {hits} cached, {len(pending)} to fetch ({workers} worker(s))")
+    if progress and pr_cache.misses:
+        progress("PR cache misses: " + ", ".join(f"{reason}={count}" for reason, count in
+                                                sorted(pr_cache.misses.items())))
     if workers == 1:
         for completed, (index, pr) in enumerate(pending, 1):
             results[index] = collect_pr(identity, pr)
             pr_cache.put(pr, results[index])
+            if completed % 10 == 0 and not pr_cache.checkpoint() and progress:
+                progress("PR cache checkpoint failed; continuing collection.")
             if progress and (completed == 1 or completed % 10 == 0 or completed == len(pending)):
                 progress(f"deep GitHub: completed {hits + completed}/{expected} merged PRs")
     elif pending:
@@ -111,6 +116,8 @@ def enrich_github(snapshot: dict, enabled: bool, *, workers: int = 1,
                 index, pr = jobs[job]
                 results[index] = job.result()
                 pr_cache.put(pr, results[index])
+                if completed % 10 == 0 and not pr_cache.checkpoint() and progress:
+                    progress("PR cache checkpoint failed; continuing collection.")
                 if progress and (completed == 1 or completed % 10 == 0 or completed == len(pending)):
                     progress(f"deep GitHub: completed {hits + completed}/{expected} merged PRs")
     data["pulls"] = [results[index] for index in range(expected)]

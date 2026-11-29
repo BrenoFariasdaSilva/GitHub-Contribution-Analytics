@@ -64,3 +64,23 @@ def test_expiry_and_partial_results(tmp_path):
     cache.put(pr, {**row, "review_state": "unavailable", "detail_collected_at": now.isoformat()})
     cache.save()
     assert PullCache(path, "repo/name", "auth", 1).get(pr, now) is None
+
+
+def test_checkpoint_preserves_unvisited_entries(tmp_path):
+    """Interrupted enrichment keeps earlier observations and reports misses."""
+    path = tmp_path / "pulls.json"
+    first, second = snapshot()["pulls"]["records"]
+    now = datetime.now(timezone.utc)
+    row = {"additions": 2, "deletions": 1, "review_state": "available", "reviewer_logins": [],
+           "detail_collected_at": now.isoformat()}
+    cache = PullCache(path, "repo/name", "auth", 1)
+    assert cache.get(first, now) is None
+    assert cache.misses["no compatible entry"] == 1
+    cache.put(first, row)
+    assert cache.checkpoint()
+    cache = PullCache(path, "repo/name", "auth", 1)
+    cache.put(second, row)
+    assert cache.checkpoint()
+    cache = PullCache(path, "repo/name", "auth", 1)
+    assert cache.get(first, now) == row
+    assert cache.get(second, now) == row
