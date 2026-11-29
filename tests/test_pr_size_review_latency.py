@@ -1,5 +1,6 @@
-from contribution_analytics.pr_size_review_latency import pr_size_review_latency
 from test_pr_size_merge_latency import pr_context
+
+from contribution_analytics.pr_size_review_latency import pr_size_review_latency
 
 
 def test_review_pairs_missing_is_not_zero():
