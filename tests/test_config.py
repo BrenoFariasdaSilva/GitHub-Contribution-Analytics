@@ -109,3 +109,55 @@ def test_config_path_defaults_to_project_root(monkeypatch, tmp_path: Path) -> No
     assert config_path(None, tmp_path) == tmp_path / "settings.yaml"
     monkeypatch.setenv("CONTRIBUTION_ANALYTICS_CONFIG", "alternate.yaml")
     assert config_path(None, tmp_path) == Path("alternate.yaml")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("github_enabled", "'true'"),
+        ("rework_enabled", "1"),
+        ("github_deep_enabled", "null"),
+        ("history_scope", "invalid"),
+        ("file_scope", "invalid"),
+        ("generated_patterns", "[123]"),
+        ("ownership_enabled", "'false'"),
+        ("github_actions_enabled", "'false'"),
+        ("code_quality_enabled", "'false'"),
+        ("github_workers", "5"),
+        ("github_pr_cache_hours", "721"),
+        ("github_transport", "invalid"),
+        ("github_graphql_batch_size", "26"),
+        ("github_actions_incremental_enabled", "'false'"),
+        ("github_actions_cache_minutes", "61"),
+        ("github_full_reconcile_hours", "0"),
+        ("github_snapshot_cache_minutes", "true"),
+        ("github_incremental_enabled", "'false'"),
+        ("github_conditional_requests", "'false'"),
+        ("github_global_max_concurrency", "0"),
+        ("repository_workers", "9"),
+        ("startup_mode", "invalid"),
+        ("incremental_exports", "'false'"),
+        ("png_on_demand", "'false'"),
+        ("performance_history_enabled", "'false'"),
+    ],
+)
+def test_invalid_collector_settings_fail_before_collection(tmp_path, key, value):
+    """Reject invalid feature flags and performance limits, including booleans as integers."""
+    path = tmp_path / "settings.yaml"
+    path.write_text(f"repositories:\n  sample:\n    path: /tmp/sample\n{key}: {value}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=key):
+        load_config(path)
+
+
+@pytest.mark.parametrize("minutes", [0, 60])
+def test_snapshot_cache_minute_boundaries(tmp_path, minutes):
+    """Accept both documented bounds without coercing or changing a configured TTL."""
+    path = tmp_path / "settings.yaml"
+    path.write_text(
+        f"repositories:\n  sample:\n    path: /tmp/sample\ngithub_snapshot_cache_minutes: {minutes}\n"
+        f"github_actions_cache_minutes: {minutes}\n",
+        encoding="utf-8",
+    )
+    config = load_config(path)
+    assert config["github_snapshot_cache_minutes"] == minutes
+    assert config["github_actions_cache_minutes"] == minutes
