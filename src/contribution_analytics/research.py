@@ -211,6 +211,8 @@ SPECS: tuple[MetricSpec, ...] = (
 
 # Legacy families remain defined here as well as their detailed README formulae.
 CORE_DEFINITIONS = (
+    ("Cross-project contributor overlap", "Pairwise Jaccard of exact normalized Git identities.",
+     "Independent common date and bot policy across project tabs; requires complete history."),
     ("Commit activity", "Distinct SHAs; ordinary churn uses repository/SHA observations.", "Authored Git dates"),
     ("Physical LoC", "Readable tracked text lines, including blanks/comments.", "Current working tree"),
     ("Churn", "Additions + deletions; ordinary non-merge commits.", "Selected Git history"),

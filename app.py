@@ -53,6 +53,7 @@ from contribution_analytics.metrics import (
 )
 from contribution_analytics.performance import PerformanceRun, recent_performance
 from contribution_analytics.privacy import public_metadata
+from contribution_analytics.project_overlap import project_overlap
 from contribution_analytics.research import SPECS, MetricContext, definitions, history_coverage, table_state
 from contribution_analytics.rework import historical_sizes, provenance_data, recent_rework, rework_hotspots
 from contribution_analytics.snapshots import exclusive_lock, snapshot_path
@@ -670,6 +671,12 @@ def cached_comparison(version: tuple, tabs: dict, start, end, humans: bool, time
                         github_enabled=github_enabled)
 
 
+@st.cache_data(max_entries=24, show_spinner=False)
+def cached_project_overlap(version, tabs, start, end, humans, timezone, _frames):
+    """Reuse independent cross-project scope and immutable dataset generation."""
+    return project_overlap(tabs, *_frames, start, end, humans, timezone)
+
+
 if page == "Overview":
     st.title(BRANDING.title)
     values = summary(filtered, filtered_files, filtered_loc, TIMEZONE)
@@ -1084,6 +1091,12 @@ elif page == "Project Comparison":
         metric = st.selectbox("Comparison metric", options)
         chart(px.bar(compared, x="tab", y=metric), "Project comparison — " + metric)
     st.download_button("Download project comparison CSV", compared.to_csv(index=False), "project_comparison.csv")
+    st.subheader("Cross-project contributor overlap")
+    st.caption("Exact normalized Git contributor identities; Jaccard = shared / union. Incomplete histories are null.")
+    overlap = cached_project_overlap(cache_version, {name: TABS[name] for name in chosen}, common[0], common[1],
+                                     humans, TIMEZONE, (all_commits, all_metadata))
+    st.dataframe(overlap, hide_index=True)
+    st.download_button("Download contributor overlap CSV", overlap.to_csv(index=False), "project_overlap.csv")
 elif page == "Repository Comparison":
     st.title("Repository comparison")
     comparison = repository_comparison(filtered, filtered_loc, TIMEZONE)

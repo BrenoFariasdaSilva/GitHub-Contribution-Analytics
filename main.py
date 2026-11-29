@@ -41,6 +41,7 @@ from contribution_analytics.github import (
 from contribution_analytics.metrics import export_all
 from contribution_analytics.ownership import collect_ownership
 from contribution_analytics.performance import PerformanceRun, recent_performance, repository_weights
+from contribution_analytics.project_overlap import project_overlap
 from contribution_analytics.repositories import git_available, inspect_cache, resolve_remote
 from contribution_analytics.rework import collect_rework
 from contribution_analytics.snapshots import exclusive_lock
@@ -333,7 +334,9 @@ def export_reports(args: argparse.Namespace) -> None:
                 ROOT / "exports" / "comparison", manifests / "comparison.json", signature,
                 lambda folder: export_tables(folder, {"project_comparison": compare_tabs(
                     tabs, commits, loc, metadata, start, end, False, str(config["timezone"]),
-                    rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"])}),
+                    rework_enabled=config["rework_enabled"], github_enabled=config["github_enabled"]),
+                    "project_overlap": project_overlap(tabs, commits, metadata, start, end, False,
+                                                       str(config["timezone"]))}),
                 reuse=reuse, progress=progress,
             ))
     print(f"Available {len(paths)} exports (generated or reused)")
