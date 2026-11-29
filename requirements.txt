@@ -6,3 +6,6 @@ pytest>=8.0,<9
 ruff>=0.8,<1
 kaleido>=1,<2
 requests>=2.27,<3
+
+# NumPy compatibility with pandas 2.x.
+numpy>=1.26,<2.5
