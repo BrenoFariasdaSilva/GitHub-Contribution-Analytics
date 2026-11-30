@@ -101,6 +101,7 @@ Output/
 output/
 Outputs/
 outputs/
+data/
 data/cache/
 data/processed/
 data/rework/
