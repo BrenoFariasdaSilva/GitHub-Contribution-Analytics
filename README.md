@@ -521,6 +521,11 @@ With `png_on_demand: true`, individual charts keep their high-resolution PNG exp
 
 Disabled optional collectors display the exact required YAML settings in the relevant section. If a collector is configured but data is missing, use the displayed repository coverage and reasons to resolve the issue and refresh analysis. Missing, partial, stale or undefined data must not be interpreted as zero observations or a quality score. Empty charts show an explicit no-observations message rather than an empty plot or an invalid PNG download. Current tracked-file metrics remain available when the historical date filters match no commits.
 
+### Extended engineering dashboards
+
+See [extended engineering analytics](docs/advanced-dashboards.md) for the new metric definitions, dashboard
+coverage limitations, export scope and opt-in warm-run settings.
+
 ## Metric definitions
 
 Open **Metric Definitions** in the application for the metric-family catalog, history coverage and collector settings. Research tables share a calculation registry between the dashboard and CSV/JSON exports. Definitions, observation populations and prerequisites are explicit.
@@ -722,9 +727,3 @@ We thank the following people who contributed to this project:
 ### Apache License 2.0
 
 This project is licensed under the [Apache License 2.0](LICENSE). This license permits use, modification, distribution, and sublicense of the code for both private and commercial purposes, provided that the original copyright notice and a disclaimer of warranty are included in all copies or substantial portions of the software. It also requires a clear attribution back to the original author(s) of the repository. For more details, see the [LICENSE](LICENSE) file in this repository.
-
-
-### Extended engineering dashboards
-
-See [extended engineering analytics](docs/advanced-dashboards.md) for the new metric definitions, dashboard
-coverage limitations, export scope and opt-in warm-run settings.
