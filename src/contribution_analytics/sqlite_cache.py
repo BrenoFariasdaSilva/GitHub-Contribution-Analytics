@@ -7,6 +7,10 @@ import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from threading import Lock
+
+# Concurrent WAL initialization can return SQLITE_BUSY without waiting for the busy timeout.
+_SETUP_LOCK = Lock()
 
 
 class SQLiteCache:
@@ -20,6 +24,11 @@ class SQLiteCache:
 
     def connect(self) -> sqlite3.Connection:
         """Open a short-lived connection with bounded contention handling."""
+        with _SETUP_LOCK:
+            return self._open_database()
+
+    def _open_database(self) -> sqlite3.Connection:
+        """Initialize the journal and schema before allowing another collector to connect."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
             descriptor = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
